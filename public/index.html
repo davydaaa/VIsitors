@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Сеанси RELUX</title>
+    <title>Сеанси Планета Кіно</title>
     
     <link rel="icon" type="image/png" href="favicon.png">
 
@@ -49,6 +49,11 @@
             padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem;
             outline: none; transition: border-color 0.2s;
         }
+        select#cinemaSelect {
+            padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem;
+            outline: none; background: white; cursor: pointer;
+        }
+        select#cinemaSelect:focus { border-color: var(--primary); }
         input[type="date"]:focus {
             border-color: var(--primary);
         }
@@ -300,8 +305,9 @@
 
 <div class="container">
     <div class="card">
-        <h1>Обрати дату</h1>
+        <h1>Обрати кінотеатр і дату</h1>
         <div class="controls">
+            <select id="cinemaSelect" onchange="onCinemaChange()"></select>
             <input type="date" id="datePicker">
             <button id="fetchBtn" onclick="fetchData()">Оновити</button>
         </div>
@@ -320,15 +326,7 @@
 
             <div>
                 <div class="filters-title">Фільтр залів:</div>
-                <div class="checkbox-group">
-                    <label class="cb-label"><input type="checkbox" id="filterAll" checked onchange="onAllChange(event)"><span class="cb-button">Усі зали</span></label>
-                    <label class="cb-label"><input type="checkbox" value="1" class="hall-cb" onchange="onHallChange()"><span class="cb-button">Зал 1</span></label>
-                    <label class="cb-label"><input type="checkbox" value="2" class="hall-cb" onchange="onHallChange()"><span class="cb-button">Зал 2</span></label>
-                    <label class="cb-label"><input type="checkbox" value="3" class="hall-cb" onchange="onHallChange()"><span class="cb-button">Зал 3</span></label>
-                    <label class="cb-label"><input type="checkbox" value="4" class="hall-cb" onchange="onHallChange()"><span class="cb-button">Зал 4</span></label>
-                    <label class="cb-label"><input type="checkbox" value="5" class="hall-cb" onchange="onHallChange()"><span class="cb-button">Зал 5</span></label>
-                    <label class="cb-label"><input type="checkbox" value="6" class="hall-cb" onchange="onHallChange()"><span class="cb-button">Зал 6</span></label>
-                </div>
+                <div class="checkbox-group" id="hallFilters"></div>
             </div>
         </div>
 
@@ -381,41 +379,75 @@
 <script src="movies-config.js"></script>
 
 <script>
+    let currentCinema = null;
+    let selectedHalls = new Set(); // назви залів; порожньо = "Усі зали"
+    let fetchSeq = 0;
+
     function saveFilters() {
+        const hallsKey = `pk_halls_${currentCinema}`;
         const filters = {
             timeMode: document.querySelector('input[name="timeMode"]:checked').value,
-            hideEmpty: document.getElementById('hideEmptyChrono').checked,
-            halls: Array.from(document.querySelectorAll('.hall-cb')).map(cb => cb.checked),
-            filterAll: document.getElementById('filterAll').checked
+            hideEmpty: document.getElementById('hideEmptyChrono').checked
         };
-        localStorage.setItem('relux_filters', JSON.stringify(filters));
+        localStorage.setItem('pk_filters', JSON.stringify(filters));
+        localStorage.setItem(hallsKey, JSON.stringify([...selectedHalls]));
+    }
+
+    function loadHallSelection() {
+        selectedHalls = new Set();
+        try {
+            const saved = JSON.parse(localStorage.getItem(`pk_halls_${currentCinema}`) || '[]');
+            if (Array.isArray(saved)) selectedHalls = new Set(saved);
+        } catch (e) {}
     }
 
     function loadFilters() {
-        const saved = localStorage.getItem('relux_filters');
-        if (saved) {
-            try {
-                const filters = JSON.parse(saved);
-                
-                if (filters.timeMode === 'all') {
-                    document.getElementById('timeAll').checked = true;
-                } else {
-                    document.getElementById('timeNow').checked = true;
-                }
-                
+        try {
+            const filters = JSON.parse(localStorage.getItem('pk_filters') || 'null');
+            if (filters) {
+                document.getElementById(filters.timeMode === 'all' ? 'timeAll' : 'timeNow').checked = true;
                 document.getElementById('hideEmptyChrono').checked = !!filters.hideEmpty;
-                document.getElementById('filterAll').checked = !!filters.filterAll;
-                
-                const hallCbs = document.querySelectorAll('.hall-cb');
-                if (filters.halls && filters.halls.length === hallCbs.length) {
-                    hallCbs.forEach((cb, i) => {
-                        cb.checked = filters.halls[i];
-                    });
-                }
-            } catch(e) {
-                console.error("Помилка завантаження фільтрів", e);
             }
+        } catch (e) {
+            console.error("Помилка завантаження фільтрів", e);
         }
+        loadHallSelection();
+    }
+
+    const hallCompare = (a, b) => a.localeCompare(b, 'uk', { numeric: true });
+    let renderedHallKey = '';
+
+    // Кнопки залів будуються з реальних даних — скільки залів у кінотеатрі, стільки й кнопок
+    function renderHallFilters(hallNames) {
+        const names = [...hallNames].sort(hallCompare);
+        if (names.length > 0) {
+            selectedHalls = new Set([...selectedHalls].filter(n => names.includes(n)));
+        }
+        const key = names.join('|') + '#' + [...selectedHalls].join('|');
+        if (key === renderedHallKey) return;
+        renderedHallKey = key;
+
+        const box = document.getElementById('hallFilters');
+        box.innerHTML = '';
+
+        const mk = (label, checked, onchange, hallName) => {
+            const l = document.createElement('label');
+            l.className = 'cb-label';
+            const i = document.createElement('input');
+            i.type = 'checkbox';
+            i.checked = checked;
+            if (hallName !== undefined) { i.className = 'hall-cb'; i.value = hallName; }
+            else i.id = 'filterAll';
+            i.addEventListener('change', onchange);
+            const sp = document.createElement('span');
+            sp.className = 'cb-button';
+            sp.textContent = label;
+            l.append(i, sp);
+            box.appendChild(l);
+        };
+
+        mk('Усі зали', selectedHalls.size === 0, onAllChange);
+        names.forEach(n => mk(n, selectedHalls.has(n), onHallChange, n));
     }
 
     let isUnifiedOpen = false;
@@ -452,33 +484,67 @@
     }
 
     document.getElementById('datePicker').valueAsDate = new Date();
-    loadFilters();
-    let globalData = null; 
+    let globalData = null;
 
-    fetchData();
+    async function initCinemas() {
+        let list = [{ id: '13', name: 'RELUX (Leoland)' }];
+        let def = '13';
+        try {
+            const r = await fetch('/api/cinemas');
+            const j = await r.json();
+            if (Array.isArray(j.cinemas) && j.cinemas.length) { list = j.cinemas; def = j.default; }
+        } catch (e) { console.error('Не вдалося отримати список кінотеатрів', e); }
+
+        const sel = document.getElementById('cinemaSelect');
+        sel.innerHTML = list.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        const saved = localStorage.getItem('pk_cinema');
+        currentCinema = list.some(c => c.id === saved) ? saved : def;
+        sel.value = currentCinema;
+        document.title = `Сеанси — ${list.find(c => c.id === currentCinema).name}`;
+
+        loadFilters();
+        fetchData();
+    }
+
+    function onCinemaChange() {
+        const sel = document.getElementById('cinemaSelect');
+        currentCinema = sel.value;
+        localStorage.setItem('pk_cinema', currentCinema);
+        document.title = `Сеанси — ${sel.options[sel.selectedIndex].text}`;
+        globalData = null;
+        renderedHallKey = '';
+        document.getElementById('results').style.display = 'none';
+        loadHallSelection();
+        fetchData();
+    }
+
+    initCinemas();
 
     function onAllChange(e) {
-        const hallCbs = document.querySelectorAll('.hall-cb');
         if (e.target.checked) {
-            hallCbs.forEach(cb => cb.checked = false);
-        } else if (!Array.from(hallCbs).some(cb => cb.checked)) {
-            e.target.checked = true;
+            selectedHalls = new Set();
+        } else {
+            e.target.checked = true; // не можна зняти "Усі зали", не вибравши конкретний зал
         }
+        renderedHallKey = '';
+        renderHallFilters(Object.keys(globalData?.grouped || {}));
         saveFilters();
         if (globalData) renderData();
     }
 
     function onHallChange() {
-        const allCb = document.getElementById('filterAll');
-        const anyChecked = Array.from(document.querySelectorAll('.hall-cb')).some(cb => cb.checked);
-        allCb.checked = !anyChecked;
+        selectedHalls = new Set(Array.from(document.querySelectorAll('.hall-cb:checked')).map(cb => cb.value));
+        renderedHallKey = '';
+        renderHallFilters(Object.keys(globalData?.grouped || {}));
         saveFilters();
         if (globalData) renderData();
     }
 
     async function fetchData(isSilent = false) {
         const date = document.getElementById('datePicker').value;
-        if (!date) return;
+        if (!date || !currentCinema) return;
+        const requestCinema = currentCinema;
+        const mySeq = ++fetchSeq;
 
         const btn = document.getElementById('fetchBtn');
         const loading = document.getElementById('loading');
@@ -491,10 +557,12 @@
         }
         
         try {
-            const cacheKey = `relux_schedule_${date}`;
+            const cacheKey = `pk_schedule_${requestCinema}_${date}`;
             let cachedSessions = [];
             try {
-                const stored = localStorage.getItem(cacheKey);
+                // старий кеш (до мультикінотеатрів) належав RELUX (13)
+                const stored = localStorage.getItem(cacheKey)
+                    || (requestCinema === '13' ? localStorage.getItem(`relux_schedule_${date}`) : null);
                 if (stored) {
                     // 🔥 ОЧИЩЕННЯ КЕШУ: Відкидаємо старі ручні події (extra_...), щоб вони не дублювались
                     cachedSessions = JSON.parse(stored).filter(s => !String(s.id).startsWith('extra_'));
@@ -504,17 +572,18 @@
             const response = await fetch(`/api/tickets`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ date: date, cachedSessions: cachedSessions })
+                body: JSON.stringify({ date: date, cinema: requestCinema, cachedSessions: cachedSessions })
             });
             const data = await response.json();
             if (data.error) throw new Error(data.error);
+            if (mySeq !== fetchSeq || requestCinema !== currentCinema) return; // користувач вже переключив кінотеатр
 
             if (!data.chronological) data.chronological = [];
             if (!data.grouped) data.grouped = {};
 
             if (typeof EXTRA_SESSIONS !== 'undefined' && Array.isArray(EXTRA_SESSIONS)) {
                 const currentDate = date;
-                const todayExtras = EXTRA_SESSIONS.filter(s => s.date === currentDate);
+                const todayExtras = EXTRA_SESSIONS.filter(s => s.date === currentDate && String(s.cinema || '13') === requestCinema);
                 
                 todayExtras.forEach(extra => {
                     const newSession = {
@@ -558,7 +627,7 @@
                 } else {
                     duration = typeof MOVIE_DURATIONS !== 'undefined' && MOVIE_DURATIONS[session.movieName] ? MOVIE_DURATIONS[session.movieName] : 120;
                     
-                    if (typeof TIME_EXCEPTIONS !== 'undefined' && TIME_EXCEPTIONS[session.movieName] && TIME_EXCEPTIONS[session.movieName][session.time]) {
+                    if (typeof TIME_EXCEPTIONS !== 'undefined' && requestCinema === (typeof TIME_EXCEPTIONS_CINEMA !== 'undefined' ? TIME_EXCEPTIONS_CINEMA : '13') && TIME_EXCEPTIONS[session.movieName] && TIME_EXCEPTIONS[session.movieName][session.time]) {
                         let exc = TIME_EXCEPTIONS[session.movieName][session.time];
                         if (typeof exc === 'number') {
                             duration = exc;
@@ -589,14 +658,15 @@
                 localStorage.setItem(cacheKey, JSON.stringify(slimCache));
             }
 
-            globalData = data; 
+            globalData = data;
+            renderHallFilters(Object.keys(data.grouped));
             renderData(); 
             
             if (!isSilent) results.style.display = 'block';
         } catch (error) {
-            if (!isSilent) alert("Помилка: " + error.message);
+            if (!isSilent && mySeq === fetchSeq) alert("Помилка: " + error.message);
         } finally {
-            if (!isSilent) {
+            if (!isSilent && mySeq === fetchSeq) {
                 btn.disabled = false;
                 loading.style.display = 'none';
             }
@@ -612,11 +682,8 @@
     }, 10 * 60 * 1000);
 
     function keepHall(hallName) {
-        const isAll = document.getElementById('filterAll').checked;
-        if (isAll) return true;
-        const selectedNums = Array.from(document.querySelectorAll('.hall-cb:checked')).map(cb => cb.value);
-        if (selectedNums.length === 0) return false;
-        return selectedNums.some(num => hallName.includes(num));
+        if (selectedHalls.size === 0) return true;
+        return selectedHalls.has(hallName);
     }
 
     function getTicketsHtml(sold, booked) {
@@ -742,7 +809,7 @@
         document.getElementById('unifiedViewList').innerHTML = unifiedHtml;
 
         let groupedHtml = ``;
-        for (const [hallName, sessions] of Object.entries(data.grouped).sort()) {
+        for (const [hallName, sessions] of Object.entries(data.grouped).sort((a, b) => hallCompare(a[0], b[0]))) {
             if (keepHall(hallName)) {
                 let validSessions = sessions.filter(s => {
                     const { startMinutes, endMinutes, endTimeStr } = calculateTimes(s);

@@ -9,7 +9,23 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const API_CATALOG_URL = "https://api-mobile.planetakino.ua/graphql/movieCatalogQuery";
 const API_SESSION_URL = "https://api-mobile.planetakino.ua/graphql/sessionById";
-const CINEMA_ID = "Z2lkOi8vY2luZW1hLzEz"; 
+// Усі кінотеатри. Щоб додати новий — просто додайте рядок "код": "Назва".
+// Код — це число з gid://cinema/<код> (Z2lkOi8vY2luZW1hLzEz = gid://cinema/13).
+const CINEMAS = {
+    "13": "RELUX (Leoland)",
+    "5": "Форум Львів",
+    "6": "King Cross"
+};
+const DEFAULT_CINEMA = "13";
+
+// gid://cinema/13 -> Z2lkOi8vY2luZW1hLzEz (base64 без "=" в кінці, як у оригіналі)
+const toCinemaGid = (code) =>
+    Buffer.from(`gid://cinema/${code}`).toString('base64').replace(/=+$/, '');
+
+function resolveCinema(raw) {
+    const code = String(raw ?? DEFAULT_CINEMA);
+    return CINEMAS[code] ? code : null;
+}
 
 const headers = {
     "accept": "application/json",
@@ -43,18 +59,21 @@ async function fetchGraphQL(url, query, variables) {
 
 const serverSessionCache = {};
 
-async function getTicketsReport(targetDate, clientCachedSessions) {
+async function getTicketsReport(targetDate, clientCachedSessions, cinemaCode) {
+    const cinemaId = toCinemaGid(cinemaCode);
     const startTime = `${targetDate}T00:00:00.000Z`;
     const endTime = `${targetDate}T23:59:59.000Z`;
 
     const scheduleResult = await fetchGraphQL(API_CATALOG_URL, scheduleQuery, {
-        cinemaId: CINEMA_ID, offlineStartAtOrAfter: startTime, offlineStartAtOrBefore: endTime
+        cinemaId, offlineStartAtOrAfter: startTime, offlineStartAtOrBefore: endTime
     });
 
-    if (!serverSessionCache[targetDate]) {
-        serverSessionCache[targetDate] = new Map();
+    // Кеш окремо для кожного кінотеатру, щоб сеанси різних кінотеатрів не змішувались
+    const cacheKey = `${cinemaCode}_${targetDate}`;
+    if (!serverSessionCache[cacheKey]) {
+        serverSessionCache[cacheKey] = new Map();
     }
-    const sessionMap = serverSessionCache[targetDate];
+    const sessionMap = serverSessionCache[cacheKey];
 
     for (let session of sessionMap.values()) {
         session.isFresh = false;
@@ -169,15 +188,24 @@ async function getTicketsReport(targetDate, clientCachedSessions) {
         }
     }
 
-    return { date: targetDate, total: totalSold, chronological, grouped: groupedByHall };
+    return { date: targetDate, cinema: cinemaCode, total: totalSold, chronological, grouped: groupedByHall };
 }
+
+app.get('/api/cinemas', (req, res) => {
+    res.json({
+        default: DEFAULT_CINEMA,
+        cinemas: Object.entries(CINEMAS).map(([id, name]) => ({ id, name }))
+    });
+});
 
 app.post('/api/tickets', async (req, res) => {
     try {
         const { date, cachedSessions } = req.body;
         if (!date) return res.status(400).json({ error: "Вкажіть дату" });
-        
-        const data = await getTicketsReport(date, cachedSessions);
+        const cinemaCode = resolveCinema(req.body.cinema);
+        if (!cinemaCode) return res.status(400).json({ error: "Невідомий кінотеатр" });
+
+        const data = await getTicketsReport(date, cachedSessions, cinemaCode);
         res.json(data);
     } catch (error) {
         console.error(error);
@@ -189,8 +217,10 @@ app.get('/api/tickets', async (req, res) => {
     try {
         const date = req.query.date;
         if (!date) return res.status(400).json({ error: "Вкажіть дату" });
-        
-        const data = await getTicketsReport(date, []);
+        const cinemaCode = resolveCinema(req.query.cinema);
+        if (!cinemaCode) return res.status(400).json({ error: "Невідомий кінотеатр" });
+
+        const data = await getTicketsReport(date, [], cinemaCode);
         res.json(data);
     } catch (error) {
         console.error(error);

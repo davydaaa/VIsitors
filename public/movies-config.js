@@ -24,6 +24,9 @@ const MOVIE_DURATIONS = {
 
 const DEFAULT_DURATION = 120;
 
+// Винятки по часу діють лише для цього кінотеатру (час сеансу в кожного свій)
+const TIME_EXCEPTIONS_CINEMA = "13";
+
 const TIME_EXCEPTIONS = {
     "ОДІССЕЯ": { 
         "19:40": { duration: 170 }
@@ -45,6 +48,7 @@ const TIME_EXCEPTIONS = {
 
 const EXTRA_SESSIONS = [
     {
+        cinema: "13", // код кінотеатру (якщо не вказано — 13)
         date: "2026-07-28", // Змініть на потрібну вам дату
         time: "15:55",
         movieName: "Історія Іграшок Табір",
@@ -54,6 +58,7 @@ const EXTRA_SESSIONS = [
     },
     
     {
+        cinema: "13",
         date: "2026-08-02",
         time: "16:00",
         movieName: "ОРЕНДА",
