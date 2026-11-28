@@ -15,8 +15,6 @@ const API_SESSION_URL = "https://api-mobile.planetakino.ua/graphql/sessionById";
 // slug — адреса сторінки (наприклад /forum).
 // Dream Yellow і City Center Котовський мають зали "Зал 1-5" (коди 9 і 15, ще не зіставлені), Суми зараз закриті.
 const CINEMAS = [
-    // Дніпро
-    { id: "11", city: "Дніпро", name: "Appolo",              slug: "dnipro-appolo" },
     // Київ
     { id: "2",  city: "Київ",   name: "Блокбастер",          slug: "kyiv-blockbuster" },
     { id: "15", city: "Київ",   name: "Dream Yellow",        slug: "kyiv-dream-yellow" },
@@ -25,6 +23,8 @@ const CINEMAS = [
     { id: "5",  city: "Львів",  name: "Forum Lviv",          slug: "forum" },
     { id: "6",  city: "Львів",  name: "King Cross Leopolis", slug: "king-cross" },
     { id: "13", city: "Львів",  name: "Leoland (RELUX)",     slug: "relux" },
+    // Дніпро
+    { id: "11", city: "Дніпро", name: "Appolo",              slug: "dnipro-appolo" },
     // Одеса
     { id: "9", city: "Одеса",  name: "City Center Котовський", slug: "odesa-kotovskyi" },
     { id: "8",  city: "Одеса",  name: "City Center Таїрова",    slug: "odesa-tairova" },
