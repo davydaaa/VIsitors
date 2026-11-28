@@ -9,18 +9,17 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const API_CATALOG_URL = "https://api-mobile.planetakino.ua/graphql/movieCatalogQuery";
 const API_SESSION_URL = "https://api-mobile.planetakino.ua/graphql/sessionById";
-// Усі кінотеатри. Щоб додати новий — просто додайте рядок "код": "Назва".
-// Код — це число з gid://cinema/<код> (Z2lkOi8vY2luZW1hLzEz = gid://cinema/13).
+// Усі кінотеатри. Щоб додати новий — додайте рядок: "код": { name, slug }.
+// code — число з gid://cinema/<код>; slug — адреса сторінки (наприклад /forum).
 const CINEMAS = {
-    "13": "RELUX (Leoland)",
-    "5": "Форум Львів",
-    "6": "King Cross"
+    "13": { name: "RELUX (Leoland)", slug: "relux" },
+    "5":  { name: "Форум Львів",     slug: "forum" },
+    "6":  { name: "King Cross",      slug: "king-cross" }
 };
 const DEFAULT_CINEMA = "13";
 
-// gid://cinema/13 -> Z2lkOi8vY2luZW1hLzEz (base64 без "=" в кінці, як у оригіналі)
-const toCinemaGid = (code) =>
-    Buffer.from(`gid://cinema/${code}`).toString('base64').replace(/=+$/, '');
+// gid://cinema/5 -> Z2lkOi8vY2luZW1hLzU=  (звичайний base64, "=" на місці — як у гілках forum/king-cross)
+const toCinemaGid = (code) => Buffer.from(`gid://cinema/${code}`).toString('base64');
 
 function resolveCinema(raw) {
     const code = String(raw ?? DEFAULT_CINEMA);
@@ -194,7 +193,7 @@ async function getTicketsReport(targetDate, clientCachedSessions, cinemaCode) {
 app.get('/api/cinemas', (req, res) => {
     res.json({
         default: DEFAULT_CINEMA,
-        cinemas: Object.entries(CINEMAS).map(([id, name]) => ({ id, name }))
+        cinemas: Object.entries(CINEMAS).map(([id, c]) => ({ id, name: c.name, slug: c.slug }))
     });
 });
 
@@ -226,6 +225,13 @@ app.get('/api/tickets', async (req, res) => {
         console.error(error);
         res.status(500).json({ error: "Помилка при зборі даних" });
     }
+});
+
+// Окремі адреси для кожного кінотеатру: /relux, /forum, /king-cross
+Object.values(CINEMAS).forEach(({ slug }) => {
+    app.get('/' + slug, (req, res) => {
+        res.sendFile(path.join(__dirname, 'public', 'index.html'));
+    });
 });
 
 const PORT = process.env.PORT || 3000;
