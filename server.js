@@ -13,24 +13,25 @@ const API_SESSION_URL = "https://api-mobile.planetakino.ua/graphql/sessionById";
 // id   — число з gid://cinema/<id>. Якщо id: null — кінотеатр показується в списку, але недоступний,
 //        поки ви не впишете код (знайти його можна через /api/discover, див. нижче).
 // slug — адреса сторінки (наприклад /forum).
+// Dream Yellow і City Center Котовський мають зали "Зал 1-5" (коди 9 і 15, ще не зіставлені), Суми зараз закриті.
 const CINEMAS = [
     // Дніпро
-    { id: null, city: "Дніпро", name: "Appolo",              slug: "dnipro-appolo" },
+    { id: "11", city: "Дніпро", name: "Appolo",              slug: "dnipro-appolo" },
     // Київ
-    { id: null, city: "Київ",   name: "Блокбастер",          slug: "kyiv-blockbuster" },
+    { id: "2",  city: "Київ",   name: "Блокбастер",          slug: "kyiv-blockbuster" },
     { id: null, city: "Київ",   name: "Dream Yellow",        slug: "kyiv-dream-yellow" },
-    { id: null, city: "Київ",   name: "River Mall",          slug: "kyiv-river-mall" },
+    { id: "1",  city: "Київ",   name: "River Mall",          slug: "kyiv-river-mall" },
     // Львів
     { id: "5",  city: "Львів",  name: "Forum Lviv",          slug: "forum" },
     { id: "6",  city: "Львів",  name: "King Cross Leopolis", slug: "king-cross" },
     { id: "13", city: "Львів",  name: "Leoland (RELUX)",     slug: "relux" },
     // Одеса
     { id: null, city: "Одеса",  name: "City Center Котовський", slug: "odesa-kotovskyi" },
-    { id: null, city: "Одеса",  name: "City Center Таїрова",    slug: "odesa-tairova" },
+    { id: "8",  city: "Одеса",  name: "City Center Таїрова",    slug: "odesa-tairova" },
     // Суми
     { id: null, city: "Суми",   name: "Мануфактура",         slug: "sumy-manufaktura" },
     // Харків
-    { id: null, city: "Харків", name: "Французький Бульвар", slug: "kharkiv-french-boulevard" }
+    { id: "10", city: "Харків", name: "Французький Бульвар", slug: "kharkiv-french-boulevard" }
 ];
 const DEFAULT_CINEMA = "13";
 
