@@ -20,9 +20,9 @@ const CINEMAS = [
     { id: "15", city: "Київ",   name: "Dream Yellow",        slug: "kyiv-dream-yellow" },
     { id: "1",  city: "Київ",   name: "River Mall",          slug: "kyiv-river-mall" },
     // Львів
-    { id: "5",  city: "Львів",  name: "Forum Lviv",          slug: "lviv-forum" },
-    { id: "6",  city: "Львів",  name: "King Cross Leopolis", slug: "lviv-king-cross" },
-    { id: "13", city: "Львів",  name: "Leoland (RELUX)",     slug: "lviv-leoland" },
+    { id: "5",  city: "Львів",  name: "Forum Lviv",          slug: "forum" },
+    { id: "6",  city: "Львів",  name: "King Cross Leopolis", slug: "king-cross" },
+    { id: "13", city: "Львів",  name: "Leoland (RELUX)",     slug: "relux" },
     // Дніпро
     { id: "11", city: "Дніпро", name: "Appolo",              slug: "dnipro-appolo" },
     // Одеса
