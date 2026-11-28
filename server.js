@@ -29,7 +29,7 @@ const CINEMAS = [
     { id: "9", city: "Одеса",  name: "City Center Котовський", slug: "odesa-kotovskyi" },
     { id: "8",  city: "Одеса",  name: "City Center Таїрова",    slug: "odesa-tairova" },
     // Суми
-    { id: null, city: "Суми",   name: "Мануфактура",         slug: "sumy-manufaktura" },
+    //{ id: null, city: "Суми",   name: "Мануфактура",         slug: "sumy-manufaktura" },
     // Харків
     { id: "10", city: "Харків", name: "Французький Бульвар", slug: "kharkiv-french-boulevard" }
 ];
