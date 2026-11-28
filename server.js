@@ -19,14 +19,14 @@ const CINEMAS = [
     { id: "11", city: "Дніпро", name: "Appolo",              slug: "dnipro-appolo" },
     // Київ
     { id: "2",  city: "Київ",   name: "Блокбастер",          slug: "kyiv-blockbuster" },
-    { id: null, city: "Київ",   name: "Dream Yellow",        slug: "kyiv-dream-yellow" },
+    { id: "15", city: "Київ",   name: "Dream Yellow",        slug: "kyiv-dream-yellow" },
     { id: "1",  city: "Київ",   name: "River Mall",          slug: "kyiv-river-mall" },
     // Львів
     { id: "5",  city: "Львів",  name: "Forum Lviv",          slug: "forum" },
     { id: "6",  city: "Львів",  name: "King Cross Leopolis", slug: "king-cross" },
     { id: "13", city: "Львів",  name: "Leoland (RELUX)",     slug: "relux" },
     // Одеса
-    { id: null, city: "Одеса",  name: "City Center Котовський", slug: "odesa-kotovskyi" },
+    { id: "9", city: "Одеса",  name: "City Center Котовський", slug: "odesa-kotovskyi" },
     { id: "8",  city: "Одеса",  name: "City Center Таїрова",    slug: "odesa-tairova" },
     // Суми
     { id: null, city: "Суми",   name: "Мануфактура",         slug: "sumy-manufaktura" },
