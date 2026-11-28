@@ -494,11 +494,11 @@
     const slugFromPath = () => location.pathname.replace(/^\/+|\/+$/g, '');
 
     function applyCinema(id, { push = false, replace = false } = {}) {
-        const c = cinemaList.find(x => x.id === id) || cinemaList[0];
+        const c = cinemaList.find(x => x.id && x.id === id) || cinemaList.find(x => x.id);
         currentCinema = c.id;
         localStorage.setItem('pk_cinema', currentCinema);
         document.getElementById('cinemaSelect').value = currentCinema;
-        document.title = `Сеанси — ${c.name}`;
+        document.title = `Сеанси — ${c.city}, ${c.name}`;
         const url = '/' + c.slug;
         if (push && location.pathname !== url) history.pushState({}, '', url);
         if (replace && location.pathname !== url) history.replaceState({}, '', url);
@@ -513,13 +513,25 @@
             if (Array.isArray(j.cinemas) && j.cinemas.length) { cinemaList = j.cinemas; def = j.default; }
         } catch (e) { console.error('Не вдалося отримати список кінотеатрів', e); }
 
+        // Випадний список: міста за алфавітом, у кожному місті кінотеатри теж за алфавітом
+        const byUk = (a, b) => a.localeCompare(b, 'uk');
+        const cities = [...new Set(cinemaList.map(c => c.city || 'Інше'))].sort(byUk);
         const sel = document.getElementById('cinemaSelect');
-        sel.innerHTML = cinemaList.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        sel.innerHTML = cities.map(city => {
+            const items = cinemaList
+                .filter(c => (c.city || 'Інше') === city)
+                .sort((a, b) => byUk(a.name, b.name))
+                .map(c => c.id
+                    ? `<option value="${c.id}">${c.name}</option>`
+                    : `<option value="" disabled>${c.name} (немає коду)</option>`)
+                .join('');
+            return `<optgroup label="${city}">${items}</optgroup>`;
+        }).join('');
 
         // Пріоритет: адреса (/forum) > останній вибір > кінотеатр за замовчуванням
-        const fromPath = cinemaList.find(c => c.slug === slugFromPath());
-        const saved = cinemaList.find(c => c.id === localStorage.getItem('pk_cinema'));
-        applyCinema((fromPath || saved || cinemaList.find(c => c.id === def) || cinemaList[0]).id, { replace: true });
+        const fromPath = cinemaList.find(c => c.id && c.slug === slugFromPath());
+        const saved = cinemaList.find(c => c.id && c.id === localStorage.getItem('pk_cinema'));
+        applyCinema((fromPath || saved || cinemaList.find(c => c.id === def) || cinemaList.find(c => c.id)).id, { replace: true });
 
         loadFilters();
         fetchData();
@@ -540,7 +552,7 @@
 
     // Кнопки «назад/вперед» у браузері
     window.addEventListener('popstate', () => {
-        const c = cinemaList.find(x => x.slug === slugFromPath());
+        const c = cinemaList.find(x => x.id && x.slug === slugFromPath());
         if (c && c.id !== currentCinema) {
             applyCinema(c.id);
             switchCinema();

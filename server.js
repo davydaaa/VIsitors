@@ -9,21 +9,40 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const API_CATALOG_URL = "https://api-mobile.planetakino.ua/graphql/movieCatalogQuery";
 const API_SESSION_URL = "https://api-mobile.planetakino.ua/graphql/sessionById";
-// Усі кінотеатри. Щоб додати новий — додайте рядок: "код": { name, slug }.
-// code — число з gid://cinema/<код>; slug — адреса сторінки (наприклад /forum).
-const CINEMAS = {
-    "13": { name: "RELUX (Leoland)", slug: "relux" },
-    "5":  { name: "Форум Львів",     slug: "forum" },
-    "6":  { name: "King Cross",      slug: "king-cross" }
-};
+// ВСІ кінотеатри Планети Кіно (список з planetakino.ua/cinemas).
+// id   — число з gid://cinema/<id>. Якщо id: null — кінотеатр показується в списку, але недоступний,
+//        поки ви не впишете код (знайти його можна через /api/discover, див. нижче).
+// slug — адреса сторінки (наприклад /forum).
+const CINEMAS = [
+    // Дніпро
+    { id: null, city: "Дніпро", name: "Appolo",              slug: "dnipro-appolo" },
+    // Київ
+    { id: null, city: "Київ",   name: "Блокбастер",          slug: "kyiv-blockbuster" },
+    { id: null, city: "Київ",   name: "Dream Yellow",        slug: "kyiv-dream-yellow" },
+    { id: null, city: "Київ",   name: "River Mall",          slug: "kyiv-river-mall" },
+    // Львів
+    { id: "5",  city: "Львів",  name: "Forum Lviv",          slug: "forum" },
+    { id: "6",  city: "Львів",  name: "King Cross Leopolis", slug: "king-cross" },
+    { id: "13", city: "Львів",  name: "Leoland (RELUX)",     slug: "relux" },
+    // Одеса
+    { id: null, city: "Одеса",  name: "City Center Котовський", slug: "odesa-kotovskyi" },
+    { id: null, city: "Одеса",  name: "City Center Таїрова",    slug: "odesa-tairova" },
+    // Суми
+    { id: null, city: "Суми",   name: "Мануфактура",         slug: "sumy-manufaktura" },
+    // Харків
+    { id: null, city: "Харків", name: "Французький Бульвар", slug: "kharkiv-french-boulevard" }
+];
 const DEFAULT_CINEMA = "13";
+
+const ACTIVE_CINEMAS = CINEMAS.filter(c => c.id);
+const CINEMA_BY_ID = Object.fromEntries(ACTIVE_CINEMAS.map(c => [c.id, c]));
 
 // gid://cinema/5 -> Z2lkOi8vY2luZW1hLzU=  (звичайний base64, "=" на місці — як у гілках forum/king-cross)
 const toCinemaGid = (code) => Buffer.from(`gid://cinema/${code}`).toString('base64');
 
 function resolveCinema(raw) {
     const code = String(raw ?? DEFAULT_CINEMA);
-    return CINEMAS[code] ? code : null;
+    return CINEMA_BY_ID[code] ? code : null;
 }
 
 const headers = {
@@ -193,7 +212,7 @@ async function getTicketsReport(targetDate, clientCachedSessions, cinemaCode) {
 app.get('/api/cinemas', (req, res) => {
     res.json({
         default: DEFAULT_CINEMA,
-        cinemas: Object.entries(CINEMAS).map(([id, c]) => ({ id, name: c.name, slug: c.slug }))
+        cinemas: CINEMAS.map(({ id, city, name, slug }) => ({ id, city, name, slug }))
     });
 });
 
@@ -227,8 +246,55 @@ app.get('/api/tickets', async (req, res) => {
     }
 });
 
+// Допоміжний інструмент: перебирає коди 1..40 і показує, які з них мають сеанси та в яких залах.
+// Відкрийте /api/discover у браузері (займає ~хвилину), порівняйте зали з кінотеатрами
+// і впишіть знайдені коди в CINEMAS вище. Результат кешується на годину.
+let discoverCache = null;
+app.get('/api/discover', async (req, res) => {
+    try {
+        if (discoverCache && Date.now() - discoverCache.at < 3600 * 1000) return res.json(discoverCache.data);
+
+        const from = new Date().toISOString().slice(0, 10);
+        const to = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+        const found = [];
+
+        for (let code = 1; code <= 40; code++) {
+            try {
+                const r = await fetchGraphQL(API_CATALOG_URL, scheduleQuery, {
+                    cinemaId: toCinemaGid(code),
+                    offlineStartAtOrAfter: `${from}T00:00:00.000Z`,
+                    offlineStartAtOrBefore: `${to}T23:59:59.000Z`
+                });
+                const sessions = [];
+                (r.data?.fullMovies?.nodes || []).forEach(m =>
+                    (m.offlineRental?.sessions || []).forEach(s => sessions.push(s.id)));
+                if (!sessions.length) continue;
+
+                const halls = new Set();
+                for (const id of sessions.slice(0, 12)) {
+                    try {
+                        const sr = await fetchGraphQL(API_SESSION_URL, seatsQuery, { id });
+                        const n = sr.data?.sessionById?.cinemaHall?.name;
+                        if (n) halls.add(n);
+                    } catch (e) {}
+                    await delay(150);
+                }
+                const known = CINEMA_BY_ID[String(code)];
+                found.push({ code: String(code), sessions: sessions.length, halls: [...halls].sort(),
+                             alreadyConfigured: known ? `${known.city} — ${known.name}` : null });
+            } catch (e) {}
+            await delay(200);
+        }
+        discoverCache = { at: Date.now(), data: { checked: "1..40", found } };
+        res.json(discoverCache.data);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Помилка пошуку кодів" });
+    }
+});
+
 // Окремі адреси для кожного кінотеатру: /relux, /forum, /king-cross
-Object.values(CINEMAS).forEach(({ slug }) => {
+ACTIVE_CINEMAS.forEach(({ slug }) => {
     app.get('/' + slug, (req, res) => {
         res.sendFile(path.join(__dirname, 'public', 'index.html'));
     });
