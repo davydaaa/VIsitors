@@ -313,40 +313,15 @@
         .session-sold { font-weight: 600; color: var(--primary); white-space: nowrap; text-align: right; transition: color 0.2s; }
         .session-booked { color: var(--warning); font-size: 0.85em; font-weight: 500; margin-left: 4px; }
         
-        /* Телефон: зверху рядок «час · зал ........ квитки», під ним назва фільму на всю ширину */
+        /* Телефон: розкладка як на десктопі (час · зал · назва · квитки), але "бр." стоїть під купленими */
         @media (max-width: 600px) {
-            .session-item {
-                display: grid;
-                grid-template-columns: auto auto 1fr;
-                grid-template-areas:
-                    "time  hall  sold"
-                    "title title title";
-                column-gap: 10px;
-                row-gap: 6px;
-                align-items: center;
-                padding: 14px 0;
+            .session-sold {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-end;
+                line-height: 1.25;
             }
-            .session-name { display: contents; }
-
-            .session-time {
-                grid-area: time;
-                width: auto !important;
-                flex-direction: row;
-                align-items: baseline;
-                gap: 6px;
-            }
-            .session-time .session-time-end { margin-top: 0 !important; margin-bottom: 0 !important; }
-
-            .session-hall { grid-area: hall; justify-self: start; }
-
-            .session-sold { grid-area: sold; justify-self: end; text-align: right; }
-
-            .session-title {
-                grid-area: title;
-                font-size: 0.97rem;
-                line-height: 1.35;
-                overflow-wrap: anywhere;
-            }
+            .session-booked { margin-left: 0; }
         }
 
         #loading { display: none; margin-top: 16px; color: var(--text-muted); }
