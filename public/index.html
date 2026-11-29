@@ -302,7 +302,7 @@
             border-radius: 5px;
             font-size: 0.68rem;
             font-weight: 700;
-            letter-spacing: 0.6px;
+            letter-spacing: 0.3px;
             line-height: 1.5;
             vertical-align: middle;
             white-space: nowrap;
@@ -313,6 +313,41 @@
         .session-sold { font-weight: 600; color: var(--primary); white-space: nowrap; text-align: right; transition: color 0.2s; }
         .session-booked { color: var(--warning); font-size: 0.85em; font-weight: 500; margin-left: 4px; }
         
+        /* Телефон: зал під часом, назві фільму — максимум місця, "бр." під кількістю квитків */
+        @media (max-width: 600px) {
+            .session-item {
+                display: grid;
+                grid-template-columns: 62px minmax(0, 1fr) auto;
+                column-gap: 10px;
+                align-items: center;
+            }
+            .session-name { display: contents; }
+            .session-time { grid-column: 1; grid-row: 1; width: auto !important; }
+            .session-hall {
+                grid-column: 1; grid-row: 2;
+                justify-self: start;
+                margin-top: 5px;
+                padding: 2px 6px;
+                font-size: 0.68rem;
+                line-height: 1.2;
+                white-space: normal;
+                max-width: 62px;
+            }
+            .session-title {
+                grid-column: 2; grid-row: 1 / span 2;
+                font-size: 0.95rem;
+                line-height: 1.3;
+                overflow-wrap: anywhere;
+            }
+            .tag { margin-left: 6px; margin-top: 2px; }
+            .session-sold {
+                grid-column: 3; grid-row: 1 / span 2;
+                display: flex; flex-direction: column; align-items: flex-end;
+                line-height: 1.25;
+            }
+            .session-booked { margin-left: 0; }
+        }
+
         #loading { display: none; margin-top: 16px; color: var(--text-muted); }
         #results { display: none; }
     </style>
@@ -675,13 +710,14 @@
 
             const applyExceptions = (session) => {
                 let duration = 120;
-                let displayTime = session.time; 
-                
+                let displayTime = session.time;
+
                 if (session.isExtra) {
                     duration = session.extraDuration;
                 } else {
+                    // Запасні значення (коли API не віддав час закінчення)
                     duration = typeof MOVIE_DURATIONS !== 'undefined' && MOVIE_DURATIONS[session.movieName] ? MOVIE_DURATIONS[session.movieName] : 120;
-                    
+
                     if (typeof TIME_EXCEPTIONS !== 'undefined' && requestCinema === (typeof TIME_EXCEPTIONS_CINEMA !== 'undefined' ? TIME_EXCEPTIONS_CINEMA : '13') && TIME_EXCEPTIONS[session.movieName] && TIME_EXCEPTIONS[session.movieName][session.time]) {
                         let exc = TIME_EXCEPTIONS[session.movieName][session.time];
                         if (typeof exc === 'number') {
@@ -690,6 +726,11 @@
                             if (exc.duration) duration = exc.duration;
                             if (exc.newTime) displayTime = exc.newTime;
                         }
+                    }
+
+                    // Час закінчення з API (endSessionAt) — головне джерело
+                    if (Number.isFinite(session.apiDuration) && session.apiDuration > 0) {
+                        duration = session.apiDuration;
                     }
                 }
                 session.duration = duration;
@@ -758,7 +799,7 @@
         const title = name.replace(ORIGINAL_RE, '').trim();
         return `<span class="session-title">${title}`
             + (is3d ? '<span class="tag tag-3d" title="Сеанс у 3D">3D</span>' : '')
-            + (isOriginal ? '<span class="tag tag-ov" title="Мовою оригіналу">ОРИГІНАЛ</span>' : '')
+            + (isOriginal ? '<span class="tag tag-ov">мовою оригіналу</span>' : '')
             + '</span>';
     }
 

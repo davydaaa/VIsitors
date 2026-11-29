@@ -71,7 +71,7 @@ query movieCatalogQuery($cinemaId: String!, $offlineStartAtOrAfter: String, $off
 
 const seatsQuery = `
 query sessionById($id: ID!) {
-  sessionById(id: $id) { dimensionType, cinemaHall { name, rows { seats { state } } } }
+  sessionById(id: $id) { dimensionType, startSessionAt, endSessionAt, cinemaHall { name, rows { seats { state } } } }
 }`;
 
 // Запасний запит без dimensionType: якщо API раптом не прийме нове поле, підрахунок квитків не зламається
@@ -204,6 +204,14 @@ async function getTicketsReport(targetDate, clientCachedSessions, cinemaCode) {
                 });
             });
 
+            // Тривалість береться з API (endSessionAt - startSessionAt); якщо API не віддав — клієнт використає запасні значення
+            const info = seatsResult.data?.sessionById;
+            let apiDuration = null;
+            if (info?.startSessionAt && info?.endSessionAt) {
+                const minutes = Math.round((new Date(info.endSessionAt) - new Date(info.startSessionAt)) / 60000);
+                if (Number.isFinite(minutes) && minutes > 0 && minutes < 600) apiDuration = minutes;
+            }
+
             // Відправляємо booked окремим параметром
             const sessionData = { 
                 id: session.id, 
@@ -212,7 +220,8 @@ async function getTicketsReport(targetDate, clientCachedSessions, cinemaCode) {
                 sold: soldForSession, 
                 booked: bookedForSession, 
                 hall: hallName, 
-                dimension: seatsResult.data?.sessionById?.dimensionType || null, 
+                dimension: info?.dimensionType || null, 
+                apiDuration, 
                 isFresh: session.isFresh 
             };
             
