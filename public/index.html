@@ -298,10 +298,10 @@
             white-space: nowrap;
             letter-spacing: 0.5px;
         }
-        .session-title { line-height: 1.35; }
+        .session-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; line-height: 1.35; }
         .tag {
             display: inline-block;
-            margin-left: 8px;
+            margin: 0;
             padding: 1px 6px;
             border-radius: 5px;
             font-size: 0.68rem;
@@ -777,7 +777,7 @@
         const isOriginal = s.isOriginal === true || ORIGINAL_RE.test(name);
         const is3d = /3D/i.test(String(s.dimension || '')) || s.is3d === true;
         const title = name.replace(ORIGINAL_RE, '').trim();
-        return `<span class="session-title">${title}`
+        return `<span class="session-title"><span class="title-text">${title}</span>`
             + (is3d ? '<span class="tag tag-3d" title="Сеанс у 3D">3D</span>' : '')
             + (isOriginal ? '<span class="tag tag-ov">мовою оригіналу</span>' : '')
             + '</span>';
