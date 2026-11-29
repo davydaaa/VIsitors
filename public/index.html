@@ -265,6 +265,10 @@
 
         .session-time { font-weight: bold; width: 65px; flex-shrink: 0; display: flex; flex-direction: column; line-height: 1.2; }
         
+        /* Рядки з міткою залу: зал стоїть ближче до часу початку */
+        .session-time.compact { width: 50px !important; }
+        .session-time.compact + .session-name { padding-left: 8px; }
+
         .time-main { color: var(--text); transition: color 0.2s; } 
         
         .session-item.highlighted .time-main {
@@ -863,7 +867,7 @@
 
             chronoHtml += `
                 <div class="session-item ${itemClass}">
-                    <div class="session-time"><span class="time-main">${s.displayTime}</span></div>
+                    <div class="session-time compact"><span class="time-main">${s.displayTime}</span></div>
                     <div class="session-name">
                         <span class="session-hall">${s.hall}</span>
                         ${titleHtml(s)}
@@ -879,7 +883,7 @@
             let tLabel = ev.type === 'start' ? 'вхід' : 'вихід';
             unifiedHtml += `
                 <div class="session-item" style="background-color: var(--surface);">
-                    <div class="session-time" style="width: 65px;">
+                    <div class="session-time compact" style="width: 65px;">
                         <span style="color: ${tColor}; font-weight: bold; font-size: 1.1em;">${ev.evTimeStr}</span>
                         <span class="session-time-end">${tLabel}</span>
                     </div>
