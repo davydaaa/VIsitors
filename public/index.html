@@ -294,6 +294,22 @@
             white-space: nowrap;
             letter-spacing: 0.5px;
         }
+        .session-title { line-height: 1.35; }
+        .tag {
+            display: inline-block;
+            margin-left: 8px;
+            padding: 1px 6px;
+            border-radius: 5px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            line-height: 1.5;
+            vertical-align: middle;
+            white-space: nowrap;
+            border: 1px solid transparent;
+        }
+        .tag-3d { background: #e7f0ff; color: #1d4ed8; border-color: #bcd3ff; }
+        .tag-ov { background: #f4e9ff; color: #7e22ce; border-color: #e1c6fb; }
         .session-sold { font-weight: 600; color: var(--primary); white-space: nowrap; text-align: right; transition: color 0.2s; }
         .session-booked { color: var(--warning); font-size: 0.85em; font-weight: 500; margin-left: 4px; }
         
@@ -513,14 +529,12 @@
             if (Array.isArray(j.cinemas) && j.cinemas.length) { cinemaList = j.cinemas; def = j.default; }
         } catch (e) { console.error('Не вдалося отримати список кінотеатрів', e); }
 
-        // Випадний список: міста за алфавітом, у кожному місті кінотеатри теж за алфавітом
-        const byUk = (a, b) => a.localeCompare(b, 'uk');
-        const cities = [...new Set(cinemaList.map(c => c.city || 'Інше'))].sort(byUk);
+        // Випадний список: порядок міст і кінотеатрів задається на сервері (CITY_ORDER і порядок у CINEMAS)
+        const cities = [...new Set(cinemaList.map(c => c.city || 'Інше'))];
         const sel = document.getElementById('cinemaSelect');
         sel.innerHTML = cities.map(city => {
             const items = cinemaList
                 .filter(c => (c.city || 'Інше') === city)
-                .sort((a, b) => byUk(a.name, b.name))
                 .map(c => c.id
                     ? `<option value="${c.id}">${c.name}</option>`
                     : `<option value="" disabled>${c.name} (немає коду)</option>`)
@@ -735,6 +749,19 @@
         return html;
     }
 
+    // Мітки на сеансі: 3D та «оригінал». Для 2D і дубляжу нічого не показуємо.
+    const ORIGINAL_RE = /\s*\(?\s*мовою\s+оригіналу\s*\)?\s*$/i;
+    function titleHtml(s) {
+        const name = String(s.movieName || '');
+        const isOriginal = s.isOriginal === true || ORIGINAL_RE.test(name);
+        const is3d = /3D/i.test(String(s.dimension || '')) || s.is3d === true;
+        const title = name.replace(ORIGINAL_RE, '').trim();
+        return `<span class="session-title">${title}`
+            + (is3d ? '<span class="tag tag-3d" title="Сеанс у 3D">3D</span>' : '')
+            + (isOriginal ? '<span class="tag tag-ov" title="Мовою оригіналу">ОРИГІНАЛ</span>' : '')
+            + '</span>';
+    }
+
     function renderData() {
         if (!globalData) return;
         const data = globalData;
@@ -822,7 +849,7 @@
                     <div class="session-time"><span class="time-main">${s.displayTime}</span></div>
                     <div class="session-name">
                         <span class="session-hall">${s.hall}</span>
-                        <span>${s.movieName}</span>
+                        ${titleHtml(s)}
                     </div>
                     <div class="session-sold">${getTicketsHtml(s.sold, s.booked)}</div>
                 </div>`;
@@ -841,7 +868,7 @@
                     </div>
                     <div class="session-name">
                         <span class="session-hall">${ev.hall}</span>
-                        <span>${ev.movieName}</span>
+                        ${titleHtml(ev)}
                     </div>
                     <div class="session-sold">${getTicketsHtml(ev.sold, ev.booked)}</div>
                 </div>`;
@@ -899,7 +926,7 @@
                                 <div class="session-time">
                                     ${timeContentHtml}
                                 </div>
-                                <div class="session-name"><span>${s.movieName}</span></div>
+                                <div class="session-name">${titleHtml(s)}</div>
                                 <div class="session-sold">${getTicketsHtml(s.sold, s.booked)}</div>
                             </div>`;
                     });
@@ -931,7 +958,7 @@
                     </div>
                     <div class="session-name">
                         <span class="session-hall">${s.hall}</span>
-                        <span>${s.movieName}</span>
+                        ${titleHtml(s)}
                     </div>
                     <div class="session-sold">${getTicketsHtml(s.sold, s.booked)}</div>
                 </div>`;

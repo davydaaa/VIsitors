@@ -35,6 +35,14 @@ const CINEMAS = [
 ];
 const DEFAULT_CINEMA = "13";
 
+// Порядок міст у випадному списку. Кінотеатри всередині міста йдуть у тому порядку, як записані в CINEMAS вище.
+// Міста, яких тут немає, потрапляють в кінець списку.
+const CITY_ORDER = ["Київ", "Львів", "Дніпро", "Одеса", "Харків"];
+const cityRank = (city) => {
+    const i = CITY_ORDER.indexOf(city);
+    return i === -1 ? CITY_ORDER.length : i;
+};
+
 const ACTIVE_CINEMAS = CINEMAS.filter(c => c.id);
 const CINEMA_BY_ID = Object.fromEntries(ACTIVE_CINEMAS.map(c => [c.id, c]));
 
@@ -63,6 +71,12 @@ query movieCatalogQuery($cinemaId: String!, $offlineStartAtOrAfter: String, $off
 
 const seatsQuery = `
 query sessionById($id: ID!) {
+  sessionById(id: $id) { dimensionType, cinemaHall { name, rows { seats { state } } } }
+}`;
+
+// Запасний запит без dimensionType: якщо API раптом не прийме нове поле, підрахунок квитків не зламається
+const seatsQueryBasic = `
+query sessionById($id: ID!) {
   sessionById(id: $id) { cinemaHall { name, rows { seats { state } } } }
 }`;
 
@@ -74,6 +88,13 @@ async function fetchGraphQL(url, query, variables) {
     });
     if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
     return response.json();
+}
+
+// Дані сеансу (зал, місця, 2D/3D). Якщо розширений запит не спрацював — пробуємо базовий.
+async function fetchSessionData(id) {
+    const r = await fetchGraphQL(API_SESSION_URL, seatsQuery, { id });
+    if (r.data?.sessionById) return r;
+    return fetchGraphQL(API_SESSION_URL, seatsQueryBasic, { id });
 }
 
 const serverSessionCache = {};
@@ -152,7 +173,7 @@ async function getTicketsReport(targetDate, clientCachedSessions, cinemaCode) {
         
         const promises = chunk.map(async (session) => {
             try {
-                const seatsResult = await fetchGraphQL(API_SESSION_URL, seatsQuery, { id: session.id });
+                const seatsResult = await fetchSessionData(session.id);
                 return { session, seatsResult };
             } catch (error) {
                 console.error(`Помилка для сеансу ${session.id}:`, error.message);
@@ -191,6 +212,7 @@ async function getTicketsReport(targetDate, clientCachedSessions, cinemaCode) {
                 sold: soldForSession, 
                 booked: bookedForSession, 
                 hall: hallName, 
+                dimension: seatsResult.data?.sessionById?.dimensionType || null, 
                 isFresh: session.isFresh 
             };
             
@@ -213,7 +235,9 @@ async function getTicketsReport(targetDate, clientCachedSessions, cinemaCode) {
 app.get('/api/cinemas', (req, res) => {
     res.json({
         default: DEFAULT_CINEMA,
-        cinemas: CINEMAS.map(({ id, city, name, slug }) => ({ id, city, name, slug }))
+        cinemas: [...CINEMAS]
+            .sort((a, b) => cityRank(a.city) - cityRank(b.city)) // сортування стабільне: порядок у місті зберігається
+            .map(({ id, city, name, slug }) => ({ id, city, name, slug }))
     });
 });
 
@@ -300,7 +324,7 @@ app.get('/api/discover', async (req, res) => {
                 const halls = new Set();
                 for (let i = 0; i < sessions.length && halls.size < 30; i += step) {
                     try {
-                        const sr = await fetchGraphQL(API_SESSION_URL, seatsQuery, { id: sessions[i].id });
+                        const sr = await fetchSessionData(sessions[i].id);
                         const n = sr.data?.sessionById?.cinemaHall?.name;
                         if (n) halls.add(n);
                     } catch (e) {}
