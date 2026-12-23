@@ -298,6 +298,7 @@
             white-space: nowrap;
             letter-spacing: 0.5px;
         }
+        .updated-info { margin: -4px 0 14px; font-size: 0.8rem; color: #8a94a3; min-height: 1em; }
         .session-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; line-height: 1.35; }
         .tag {
             display: inline-block;
@@ -339,9 +340,10 @@
         <h1>Обрати кінотеатр і дату</h1>
         <div class="controls">
             <select id="cinemaSelect" onchange="onCinemaChange()"></select>
-            <input type="date" id="datePicker">
-            <button id="fetchBtn" onclick="fetchData()">Оновити</button>
+            <input type="date" id="datePicker" onchange="fetchData()">
+            <button id="fetchBtn" onclick="fetchData(false, true)">Оновити</button>
         </div>
+        <div id="updatedInfo" class="updated-info"></div>
 
         <div class="filters">
             <div>
@@ -518,6 +520,13 @@
     }
 
     document.getElementById('datePicker').valueAsDate = new Date();
+
+    // Старий кеш сеансів у браузері більше не потрібен (дані зберігаються на сервері) — прибираємо
+    try {
+        Object.keys(localStorage)
+            .filter(k => k.startsWith('pk_schedule_') || k.startsWith('relux_schedule_'))
+            .forEach(k => localStorage.removeItem(k));
+    } catch (e) {}
     let globalData = null;
 
     let cinemaList = [];
@@ -610,39 +619,44 @@
         if (globalData) renderData();
     }
 
-    async function fetchData(isSilent = false) {
+    function showUpdatedInfo(data, force) {
+        const el = document.getElementById('updatedInfo');
+        if (!el) return;
+        if (!data.updatedAt) { el.textContent = data.warning || ''; return; }
+        const t = new Date(data.updatedAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' });
+        let text = `Дані від ${t} · найближчі сеанси оновлюються автоматично кожні ~10 хв`;
+        if (force && data.throttled) text = `Щойно вже оновлювали (дані від ${t}) — частіше ніж раз на хвилину оновити не можна`;
+        if (data.warning) text += ` · ${data.warning}`;
+        el.textContent = text;
+    }
+
+    // isSilent — тихе оновлення з бази (без індикатора завантаження)
+    // force    — кнопка «Оновити»: примусово підтягнути свіжі дані з API Планети Кіно для цього кінотеатру й дати
+    async function fetchData(isSilent = false, force = false) {
         const date = document.getElementById('datePicker').value;
         if (!date || !currentCinema) return;
         const requestCinema = currentCinema;
-        const mySeq = ++fetchSeq;
 
         const btn = document.getElementById('fetchBtn');
         const loading = document.getElementById('loading');
         const results = document.getElementById('results');
 
+        // Тихе оновлення не заважає ручному запиту, який зараз виконується
+        if (isSilent && btn.disabled) return;
+        // Тихе оновлення не збільшує лічильник запитів, тож не може «перебити» ручний запит і залишити кнопку заблокованою
+        const mySeq = isSilent ? fetchSeq : ++fetchSeq;
+
         if (!isSilent) {
             btn.disabled = true;
             loading.style.display = 'block';
-            results.style.display = 'none';
+            if (!force) results.style.display = 'none';
         }
         
         try {
-            const cacheKey = `pk_schedule_${requestCinema}_${date}`;
-            let cachedSessions = [];
-            try {
-                // старий кеш (до мультикінотеатрів) належав RELUX (13)
-                const stored = localStorage.getItem(cacheKey)
-                    || (requestCinema === '13' ? localStorage.getItem(`relux_schedule_${date}`) : null);
-                if (stored) {
-                    // 🔥 ОЧИЩЕННЯ КЕШУ: Відкидаємо старі ручні події (extra_...), щоб вони не дублювались
-                    cachedSessions = JSON.parse(stored).filter(s => !String(s.id).startsWith('extra_'));
-                }
-            } catch(e) {}
-
             const response = await fetch(`/api/tickets`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ date: date, cinema: requestCinema, cachedSessions: cachedSessions })
+                body: JSON.stringify({ date: date, cinema: requestCinema, force: force })
             });
             const data = await response.json();
             if (data.error) throw new Error(data.error);
@@ -724,19 +738,10 @@
                 }
             }
 
-            // 🔥 ЗАХИСТ ВІД ДУБЛЮВАННЯ: При збереженні нового кешу ми ІГНОРУЄМО всі ручні сеанси
-            if (data.chronological && data.chronological.length > 0) {
-                const slimCache = data.chronological
-                    .filter(s => !s.isExtra && !String(s.id).startsWith('extra_'))
-                    .map(s => ({
-                        id: s.id, time: s.time, movieName: s.movieName, hall: s.hall
-                    }));
-                localStorage.setItem(cacheKey, JSON.stringify(slimCache));
-            }
-
             globalData = data;
             renderHallFilters(Object.keys(data.grouped));
             renderData(); 
+            showUpdatedInfo(data, force);
             
             if (!isSilent) results.style.display = 'block';
         } catch (error) {
@@ -755,7 +760,7 @@
         if (date === todayStr) {
             fetchData(true);
         }
-    }, 10 * 60 * 1000);
+    }, 60 * 1000);
 
     function keepHall(hallName) {
         if (selectedHalls.size === 0) return true;

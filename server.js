@@ -1,6 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const { createStore } = require('./db');
+const { createCollector } = require('./collector');
 
 const app = express();
 app.use(cors());
@@ -97,149 +99,54 @@ async function fetchSessionData(id) {
     return fetchGraphQL(API_SESSION_URL, seatsQueryBasic, { id });
 }
 
-const serverSessionCache = {};
+// ===== Адаптер до API Планети Кіно (для збирача) =====
 
-async function getTicketsReport(targetDate, clientCachedSessions, cinemaCode) {
-    const cinemaId = toCinemaGid(cinemaCode);
-    const startTime = `${targetDate}T00:00:00.000Z`;
-    const endTime = `${targetDate}T23:59:59.000Z`;
-
-    const scheduleResult = await fetchGraphQL(API_CATALOG_URL, scheduleQuery, {
-        cinemaId, offlineStartAtOrAfter: startTime, offlineStartAtOrBefore: endTime
+// Список сеансів кінотеатру за діапазон днів (UTC-дати, як і раніше): [{ id, movie, startMs }]
+async function fetchCatalog(cinemaCode, fromDay, toDay) {
+    const r = await fetchGraphQL(API_CATALOG_URL, scheduleQuery, {
+        cinemaId: toCinemaGid(cinemaCode),
+        offlineStartAtOrAfter: `${fromDay}T00:00:00.000Z`,
+        offlineStartAtOrBefore: `${toDay}T23:59:59.000Z`
     });
-
-    // Кеш окремо для кожного кінотеатру, щоб сеанси різних кінотеатрів не змішувались
-    const cacheKey = `${cinemaCode}_${targetDate}`;
-    if (!serverSessionCache[cacheKey]) {
-        serverSessionCache[cacheKey] = new Map();
-    }
-    const sessionMap = serverSessionCache[cacheKey];
-
-    for (let session of sessionMap.values()) {
-        session.isFresh = false;
-    }
-
-    if (clientCachedSessions && Array.isArray(clientCachedSessions)) {
-        clientCachedSessions.forEach(cs => {
-            if (!sessionMap.has(cs.id)) {
-                sessionMap.set(cs.id, { id: cs.id, movieName: cs.movieName, time: cs.time, hall: cs.hall, isFresh: false });
-            }
-        });
-    }
-
-    if (scheduleResult.data?.fullMovies?.nodes) {
-        scheduleResult.data.fullMovies.nodes.forEach(movie => {
-            if (movie.offlineRental?.sessions) {
-                movie.offlineRental.sessions.forEach(session => {
-                    const time = new Date(session.startSessionAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' });
-                    
-                    if (sessionMap.has(session.id)) {
-                        const existingSession = sessionMap.get(session.id);
-                        existingSession.isFresh = true;
-                        existingSession.time = time;
-                        existingSession.movieName = movie.name;
-                    } else {
-                        sessionMap.set(session.id, { id: session.id, movieName: movie.name, time: time, isFresh: true });
-                    }
-                });
-            }
-        });
-    }
-
-    const kyivNow = new Date(new Date().toLocaleString("en-US", {timeZone: "Europe/Kyiv"}));
-    const [year, month, day] = targetDate.split('-').map(Number);
-
-    for (let [id, session] of sessionMap.entries()) {
-        if (!session.isFresh) {
-            const [h, m] = session.time.split(':').map(Number);
-            const sessionDate = new Date(year, month - 1, day, h, m, 0);
-
-            if (sessionDate > kyivNow) {
-                sessionMap.delete(id);
-            }
-        }
-    }
-
-    let allSessions = Array.from(sessionMap.values());
-    allSessions.sort((a, b) => a.time.localeCompare(b.time));
-
-    let totalSold = 0;
-    const chronological = [];
-    const groupedByHall = {};
-
-    const chunkSize = 10;
-    for (let i = 0; i < allSessions.length; i += chunkSize) {
-        const chunk = allSessions.slice(i, i + chunkSize);
-        
-        const promises = chunk.map(async (session) => {
-            try {
-                const seatsResult = await fetchSessionData(session.id);
-                return { session, seatsResult };
-            } catch (error) {
-                console.error(`Помилка для сеансу ${session.id}:`, error.message);
-                return { session, seatsResult: null }; 
-            }
-        });
-
-        const results = await Promise.all(promises);
-
-        for (const { session, seatsResult } of results) {
-            if (!seatsResult) continue;
-
-            const hallName = seatsResult.data?.sessionById?.cinemaHall?.name || session.hall || "Невідомо";
-            sessionMap.set(session.id, { ...sessionMap.get(session.id), hall: hallName });
-
-            const rows = seatsResult.data?.sessionById?.cinemaHall?.rows || [];
-            
-            let soldForSession = 0;
-            let bookedForSession = 0; // Змінна для підрахунку броні
-            
-            rows.forEach(row => {
-                row.seats.forEach(seat => { 
-                    if (seat.state === 'SOLD') {
-                        soldForSession++;
-                    } else if (seat.state === 'BOOKED' || seat.state === 'RESERVED') {
-                        bookedForSession++;
-                    }
-                });
-            });
-
-            // Тривалість береться з API (endSessionAt - startSessionAt); якщо API не віддав — клієнт використає запасні значення
-            const info = seatsResult.data?.sessionById;
-            let apiDuration = null;
-            if (info?.startSessionAt && info?.endSessionAt) {
-                const minutes = Math.round((new Date(info.endSessionAt) - new Date(info.startSessionAt)) / 60000);
-                if (Number.isFinite(minutes) && minutes > 0 && minutes < 600) apiDuration = minutes;
-            }
-
-            // Відправляємо booked окремим параметром
-            const sessionData = { 
-                id: session.id, 
-                time: session.time, 
-                movieName: session.movieName, 
-                sold: soldForSession, 
-                booked: bookedForSession, 
-                hall: hallName, 
-                dimension: info?.dimensionType || null, 
-                apiDuration, 
-                isFresh: session.isFresh 
-            };
-            
-            chronological.push(sessionData);
-            
-            if (!groupedByHall[hallName]) groupedByHall[hallName] = [];
-            groupedByHall[hallName].push(sessionData);
-            
-            totalSold += soldForSession;
-        }
-
-        if (i + chunkSize < allSessions.length) {
-            await delay(300);
-        }
-    }
-
-    return { date: targetDate, cinema: cinemaCode, total: totalSold, chronological, grouped: groupedByHall };
+    const nodes = r.data?.fullMovies?.nodes;
+    if (!Array.isArray(nodes)) throw new Error('Каталог: неочікувана відповідь API');
+    const items = [];
+    nodes.forEach(movie => (movie.offlineRental?.sessions || []).forEach(sess => {
+        const startMs = new Date(sess.startSessionAt).getTime();
+        if (sess.id && Number.isFinite(startMs)) items.push({ id: sess.id, movie: movie.name, startMs });
+    }));
+    return items;
 }
+
+// Зал, 2D/3D, тривалість та кількість проданих/заброньованих місць одного сеансу (або null, якщо API не віддав)
+async function fetchSessionCounts(id) {
+    const r = await fetchSessionData(id);
+    const info = r.data?.sessionById;
+    const rows = info?.cinemaHall?.rows;
+    if (!info || !Array.isArray(rows)) return null;
+
+    let sold = 0, booked = 0;
+    rows.forEach(row => (row.seats || []).forEach(seat => {
+        if (seat.state === 'SOLD') sold++;
+        else if (seat.state === 'BOOKED' || seat.state === 'RESERVED') booked++;
+    }));
+
+    // Тривалість береться з API (endSessionAt - startSessionAt)
+    let duration = null;
+    if (info.startSessionAt && info.endSessionAt) {
+        const minutes = Math.round((new Date(info.endSessionAt) - new Date(info.startSessionAt)) / 60000);
+        if (Number.isFinite(minutes) && minutes > 0 && minutes < 600) duration = minutes;
+    }
+    return { hall: info.cinemaHall?.name || null, dimension: info.dimensionType || null, duration, sold, booked };
+}
+
+// ===== База даних і збирач =====
+// На Render диск змонтовано в /var/data (змінна середовища DATA_DIR). Локально — папка ./data.
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const store = createStore(path.join(DATA_DIR, 'visitors.db'));
+const collector = createCollector({ store, api: { fetchCatalog, fetchSession: fetchSessionCounts }, cinemas: ACTIVE_CINEMAS });
+
+const isValidDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 
 app.get('/api/cinemas', (req, res) => {
     res.json({
@@ -250,35 +157,27 @@ app.get('/api/cinemas', (req, res) => {
     });
 });
 
-app.post('/api/tickets', async (req, res) => {
+// Дані беруться з бази. Якщо для дати ще нічого немає — одноразово добираються з API.
+// force: true — кнопка «Оновити»: примусово оновити цей кінотеатр на цю дату (не частіше ніж раз на хвилину).
+async function ticketsHandler(req, res, params) {
     try {
-        const { date, cachedSessions } = req.body;
-        if (!date) return res.status(400).json({ error: "Вкажіть дату" });
-        const cinemaCode = resolveCinema(req.body.cinema);
+        const date = params.date;
+        if (!isValidDate(date)) return res.status(400).json({ error: "Вкажіть дату у форматі РРРР-ММ-ДД" });
+        const cinemaCode = resolveCinema(params.cinema);
         if (!cinemaCode) return res.status(400).json({ error: "Невідомий кінотеатр" });
 
-        const data = await getTicketsReport(date, cachedSessions, cinemaCode);
-        res.json(data);
+        const force = params.force === true || params.force === 'true' || params.force === '1';
+        res.json(await collector.getReport(cinemaCode, date, { force }));
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: "Помилка при зборі даних" });
     }
-});
+}
+app.post('/api/tickets', (req, res) => ticketsHandler(req, res, req.body || {}));
+app.get('/api/tickets', (req, res) => ticketsHandler(req, res, req.query));
 
-app.get('/api/tickets', async (req, res) => {
-    try {
-        const date = req.query.date;
-        if (!date) return res.status(400).json({ error: "Вкажіть дату" });
-        const cinemaCode = resolveCinema(req.query.cinema);
-        if (!cinemaCode) return res.status(400).json({ error: "Невідомий кінотеатр" });
-
-        const data = await getTicketsReport(date, [], cinemaCode);
-        res.json(data);
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: "Помилка при зборі даних" });
-    }
-});
+// Стан збирача: коли востаннє оновлювались дані по кожному кінотеатру, чи були помилки, розмір бази
+app.get('/api/status', (req, res) => res.json(collector.status()));
 
 // Допоміжний інструмент для пошуку кодів кінотеатрів.
 // Відкрийте /api/discover у браузері (до 2-3 хвилин), скопіюйте весь JSON і надішліть розробнику.
@@ -371,4 +270,16 @@ ACTIVE_CINEMAS.forEach(({ slug }) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Сервер працює: http://localhost:${PORT}`));
+const server = app.listen(PORT, () => {
+    console.log(`Сервер працює: http://localhost:${PORT}  (база: ${store.file})`);
+    collector.start();
+});
+
+// Render надсилає SIGTERM під час деплою — закриваємо базу охайно
+function shutdown() {
+    collector.stop();
+    server.close(() => { store.close(); process.exit(0); });
+    setTimeout(() => { store.close(); process.exit(0); }, 5000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
