@@ -298,23 +298,12 @@
             white-space: nowrap;
             letter-spacing: 0.5px;
         }
-        /* Рядок «Дані від …»: акуратна таблетка по центру під кнопками */
-        .updated-info { display: flex; justify-content: center; margin: 14px 0 18px; }
+        /* Рядок «Дані від …»: тихий допоміжний текст по лівому краю */
+        .updated-info { margin: 10px 0 16px; text-align: left; }
         .updated-info:empty { display: none; }
-        .updated-pill {
-            display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap;
-            gap: 4px 10px; max-width: 100%;
-            padding: 7px 16px;
-            background: #f4f7fb; border: 1px solid #e3e9f1; border-radius: 14px;
-            font-size: 0.82rem; line-height: 1.35; text-align: center; color: #7b8798;
-        }
-        .updated-pill .dot {
-            flex: none; width: 8px; height: 8px; border-radius: 50%;
-            background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
-        }
-        .updated-pill .main { color: #2f3b4c; font-weight: 600; }
-        .updated-pill.is-throttled .dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22); }
-        .updated-pill.is-warning .dot { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2); }
+        .updated-pill { font-size: 0.78rem; line-height: 1.4; color: #a3adbb; }
+        .updated-pill .main { color: #8792a2; font-weight: 500; }
+
         .session-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; line-height: 1.35; }
         .tag {
             display: inline-block;
@@ -640,31 +629,33 @@
         if (!el) return;
         el.textContent = '';
 
-        let main, hint, cls = '';
+        let main, hint;
         if (data.updatedAt) {
             const t = new Date(data.updatedAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' });
             main = `Дані від ${t}`;
             hint = 'найближчі сеанси оновлюються автоматично';
             if (force && data.throttled) {
-                cls = ' is-throttled';
                 main = `Щойно вже оновлювали · дані від ${t}`;
-                hint = 'частіше ніж раз на хвилину оновити не можна';
+                hint = 'частіше ніж раз на хвилину не можна';
             }
+            if (data.warning) hint = data.warning;
         } else if (data.warning) {
             main = data.warning;
-            cls = ' is-warning';
         } else {
             return;
         }
-        if (data.warning && data.updatedAt) { cls = ' is-warning'; hint = data.warning; }
 
-        const pill = document.createElement('div');
-        pill.className = 'updated-pill' + cls;
-        const dot = document.createElement('span'); dot.className = 'dot';
+        const line = document.createElement('div');
+        line.className = 'updated-pill';
         const m = document.createElement('span'); m.className = 'main'; m.textContent = main;
-        pill.append(dot, m);
-        if (hint) { const s = document.createElement('span'); s.className = 'hint'; s.textContent = hint; pill.append(s); }
-        el.appendChild(pill);
+        line.append(m);
+        if (hint) {
+            const s = document.createElement('span');
+            s.className = 'hint';
+            s.textContent = '\u00a0· ' + hint;      // нерозривний пробіл: крапка не відривається від попереднього тексту
+            line.append(s);
+        }
+        el.appendChild(line);
     }
 
     // isSilent — тихе оновлення з бази (без індикатора завантаження)
