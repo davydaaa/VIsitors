@@ -11,6 +11,7 @@ const CFG = {
     CATALOG_RETRY_MS: 5 * MIN,        // повтор після помилки каталогу
     HORIZON_MS: 48 * HOUR,            // сеанси далі ніж за 48 год не опитуємо
     FINAL_AFTER_MS: 5 * MIN,          // останній знімок — через 5 хв після початку сеансу
+    FRESH_GRACE_MS: 10 * MIN,         // скільки сеанс ще вважається «актуальним» після початку (режим «Від поточного часу»)
     GIVE_UP_AFTER_MS: 12 * HOUR,      // давні сеанси без даних більше не чіпаємо
     MAX_FAILS: 6,                     // після стількох помилок підряд сеанс залишаємо в спокої
     RETENTION_DAYS: 30,               // скільки днів зберігати історію
@@ -218,12 +219,15 @@ function createCollector({ store, api, cinemas, clock = () => Date.now(), log = 
         const chronological = [];
         const grouped = {};
         let total = 0, updatedAt = 0;
+        const nowMs = clock();
         for (const r of store.sessionsForDay(cinema, day)) {
             if (r.updated_ms == null) continue;                  // дані ще не отримані — не показуємо хибні нулі
             const hall = r.hall || 'Невідомо';
             const s = {
                 id: r.id, time: hhmm(r.start_ms), movieName: r.movie, sold: r.sold, booked: r.booked,
-                hall, dimension: r.dimension, apiDuration: r.duration, isFresh: true
+                hall, dimension: r.dimension, apiDuration: r.duration,
+                // «актуальний» = ще не почався або почався щойно; за цим режим «Від поточного часу» ховає минулі сеанси
+                isFresh: nowMs <= r.start_ms + cfg.FRESH_GRACE_MS
             };
             chronological.push(s);
             (grouped[hall] ||= []).push(s);

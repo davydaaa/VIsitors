@@ -193,3 +193,12 @@ test('історія старша за 30 днів видаляється', asyn
     assert.equal(store.countForDay('13', day(T0 - 31 * DAY)), 0);
     assert.equal(store.status().totals.snapshots, 1);           // знімок старого сеансу теж видалено (лишився лише новий)
 });
+
+test('isFresh: минулі сеанси не «актуальні» (режим «Від поточного часу» їх ховає)', async () => {
+    const { state, c } = setup([sess('ranok', -600), sess('щойно', -4), sess('давно', -11), sess('скоро', 30), sess('ввечері', 300)]);
+    state.sold = {};
+    await c.getReport('13', day(T0));                           // добір даних за день
+    const r = await c.getReport('13', day(T0));
+    const fresh = Object.fromEntries(r.chronological.map(s => [s.id, s.isFresh]));
+    assert.deepEqual(fresh, { ranok: false, щойно: true, давно: false, скоро: true, ввечері: true });
+});
