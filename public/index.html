@@ -351,7 +351,7 @@
         <div id="updatedInfo" class="updated-info"></div>
 
         <div class="filters">
-            <div>
+            <div id="timeModeBox">
                 <div class="filters-title">Відображення сеансів:</div>
                 <div class="time-toggle">
                     <input type="radio" id="timeNow" name="timeMode" value="now" checked onchange="saveFilters(); renderData()">
@@ -624,6 +624,15 @@
         if (globalData) renderData();
     }
 
+    // Минулий день: режим «Від поточного часу» не має сенсу — завжди показуємо весь день, а перемикач ховаємо.
+    // «Сьогодні» тут — UTC-дата, бо так само рахується день сеансу (і так виставляється дата за замовчуванням).
+    const isPastDate = (d) => !!d && d < new Date().toISOString().slice(0, 10);
+
+    function updateTimeModeVisibility() {
+        const box = document.getElementById('timeModeBox');
+        if (box) box.style.display = isPastDate(document.getElementById('datePicker').value) ? 'none' : '';
+    }
+
     function showUpdatedInfo(data, force) {
         const el = document.getElementById('updatedInfo');
         if (!el) return;
@@ -663,6 +672,7 @@
     async function fetchData(isSilent = false, force = false) {
         const date = document.getElementById('datePicker').value;
         if (!date || !currentCinema) return;
+        updateTimeModeVisibility();
         const requestCinema = currentCinema;
 
         const btn = document.getElementById('fetchBtn');
@@ -820,10 +830,12 @@
         if (!globalData) return;
         const data = globalData;
 
-        const timeMode = document.querySelector('input[name="timeMode"]:checked').value;
-        const hideEmptyChrono = document.getElementById('hideEmptyChrono').checked;
-        
         const selectedDate = document.getElementById('datePicker').value;
+        // Для минулих днів — завжди «за весь день» (вибір користувача при цьому не змінюється й не зберігається)
+        const timeMode = isPastDate(selectedDate) ? 'all' : document.querySelector('input[name="timeMode"]:checked').value;
+        updateTimeModeVisibility();
+        const hideEmptyChrono = document.getElementById('hideEmptyChrono').checked;
+
         const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' });
         const isToday = (selectedDate === todayStr);
 
