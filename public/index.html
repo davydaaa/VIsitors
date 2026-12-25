@@ -318,6 +318,8 @@
             white-space: nowrap;
             border: 1px solid transparent;
         }
+        .nowrap { white-space: nowrap; }
+        .title-text .tag-3d { margin-left: 7px; }
         .tag-3d { background: #e7f0ff; color: #1d4ed8; border-color: #bcd3ff; }
         .tag-ov { background: #f4e9ff; color: #7e22ce; border-color: #e1c6fb; }
         .session-sold { font-weight: 600; color: var(--primary); white-space: nowrap; text-align: right; transition: color 0.2s; }
@@ -820,8 +822,13 @@
         const isOriginal = s.isOriginal === true || ORIGINAL_RE.test(name);
         const is3d = /3D/i.test(String(s.dimension || '')) || s.is3d === true;
         const title = name.replace(ORIGINAL_RE, '').trim();
-        return `<span class="session-title"><span class="title-text">${title}</span>`
-            + (is3d ? '<span class="tag tag-3d" title="Сеанс у 3D">3D</span>' : '')
+        // «3D» стоїть одразу після назви, у тому ж тексті; останнє слово й мітка не розриваються між рядками.
+        // «мовою оригіналу» — окремий блок: поруч, якщо є місце, інакше з нового рядка рівно по лівому краю назви.
+        const m = title.match(/^([\s\S]*\S)\s+(\S+)$/);
+        const head = m ? m[1] + ' ' : '';
+        const last = m ? m[2] : title;
+        const tag3d = is3d ? '<span class="tag tag-3d" title="Сеанс у 3D">3D</span>' : '';
+        return `<span class="session-title"><span class="title-text">${head}<span class="nowrap">${last}${tag3d}</span></span>`
             + (isOriginal ? '<span class="tag tag-ov">мовою оригіналу</span>' : '')
             + '</span>';
     }
