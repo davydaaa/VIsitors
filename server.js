@@ -126,8 +126,9 @@ async function fetchSessionCounts(id) {
     const rows = info?.cinemaHall?.rows;
     if (!info || !Array.isArray(rows)) return null;
 
-    let sold = 0, booked = 0;
+    let sold = 0, booked = 0, seats = 0;
     rows.forEach(row => (row.seats || []).forEach(seat => {
+        seats++;
         if (seat.state === 'SOLD') sold++;
         else if (seat.state === 'BOOKED' || seat.state === 'RESERVED') booked++;
     }));
@@ -138,7 +139,7 @@ async function fetchSessionCounts(id) {
         const minutes = Math.round((new Date(info.endSessionAt) - new Date(info.startSessionAt)) / 60000);
         if (Number.isFinite(minutes) && minutes > 0 && minutes < 600) duration = minutes;
     }
-    return { hall: info.cinemaHall?.name || null, dimension: info.dimensionType || null, duration, sold, booked };
+    return { hall: info.cinemaHall?.name || null, dimension: info.dimensionType || null, duration, seats, sold, booked };
 }
 
 // ===== База даних і збирач =====

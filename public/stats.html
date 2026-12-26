@@ -73,6 +73,13 @@
         .chip:hover { border-color: #b8c2cf; }
         .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 2px 6px rgba(13, 110, 253, 0.25); }
 
+        .pnav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+        .pnav .icon-btn { width: 34px; height: 34px; border-radius: 10px; }
+        .pnav .icon-btn svg { width: 17px; height: 17px; }
+        .pnav .icon-btn:disabled { opacity: 0.35; cursor: default; background: var(--surface); }
+        .pnav-label { flex: 1; text-align: center; font-size: 0.95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .segs { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+
         .range { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
         .range input, .more select {
             flex: 1; min-width: 0; padding: 9px 12px; font: inherit; font-size: 16px; color: var(--text);
@@ -93,7 +100,7 @@
         .tag button:hover { opacity: 1; }
 
         /* Показники */
-        .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; transition: opacity 0.2s; }
+        .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; transition: opacity 0.2s; }
         .kpi { background: var(--surface); border-radius: var(--radius); padding: 16px 18px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
         .kpi-label { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
         .kpi-value { font-size: 1.7rem; font-weight: 700; line-height: 1.25; margin-top: 2px; font-variant-numeric: tabular-nums; }
@@ -121,6 +128,7 @@
         .bar-label { min-width: 0; font-size: 0.95rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
         .bar-val { flex: none; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
         .bar-val b { font-weight: 700; }
+        .bar-val em { margin-left: 8px; font-style: normal; font-size: 0.8rem; font-weight: 600; color: #0b7a53; background: #e6f6ee; padding: 1px 7px; border-radius: 99px; }
         .bar-val i { margin-left: 8px; font-style: normal; font-size: 0.8rem; color: var(--text-faint); }
         .bar-track { height: 6px; margin-top: 6px; background: var(--track); border-radius: 99px; overflow: hidden; }
         .bar-fill { height: 100%; background: var(--primary); border-radius: 99px; opacity: 0.88; }
@@ -135,11 +143,15 @@
             .card { padding: 18px 16px; margin-bottom: 14px; }
             .topbar h1 { font-size: 1.35rem; }
             .chip { padding: 6px 12px; font-size: 0.86rem; }
-            .kpis { gap: 8px; margin-bottom: 14px; }
+            .kpis { grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+            .bar-val em { margin-left: 6px; padding: 1px 6px; }
             .kpi { padding: 12px 12px; }
             .kpi-label { font-size: 0.68rem; }
             .kpi-value { font-size: 1.3rem; }
             .kpi-sub { font-size: 0.72rem; }
+            .segs { width: 100%; flex-direction: column; gap: 6px; }
+            .segs .seg { display: flex; }
+            .segs .seg button { flex: 1; padding: 7px 8px; }
             .chart-wrap { height: 215px; }
             .more select { flex: 1; }
             .range { flex-wrap: wrap; }
@@ -165,6 +177,11 @@
         <div class="panel" id="cinemaPanel" hidden></div>
 
         <div class="chips" id="periodChips"></div>
+        <div class="pnav" id="periodNav">
+            <button class="icon-btn" id="prevBtn" aria-label="Попередній період" title="Попередній період"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <div class="pnav-label" id="periodLabel"></div>
+            <button class="icon-btn" id="nextBtn" aria-label="Наступний період" title="Наступний період"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
         <div class="range" id="customRange" hidden>
             <input type="date" id="fromDate" aria-label="Від">
             <span>—</span>
@@ -187,9 +204,15 @@
         <div class="card" id="chartCard">
             <div class="head">
                 <h2 id="chartTitle">Продано по днях</h2>
-                <div class="seg" id="chartMode" hidden>
-                    <button data-mode="total" class="active">Разом</button>
-                    <button data-mode="split">По кінотеатрах</button>
+                <div class="segs">
+                    <div class="seg" id="chartMetric" hidden>
+                        <button data-metric="sold" class="active">Квитки</button>
+                        <button data-metric="fill">Заповненість</button>
+                    </div>
+                    <div class="seg" id="chartMode" hidden>
+                        <button data-mode="total" class="active">Разом</button>
+                        <button data-mode="split">По кінотеатрах</button>
+                    </div>
                 </div>
             </div>
             <div class="chart-wrap"><canvas id="chart" role="img" aria-label="Графік продажів"></canvas></div>
@@ -227,7 +250,7 @@
         selected: new Set(),
         period: '7', from: addDays(TODAY, -6), to: TODAY,
         movie: '', format: '', ov: false,
-        tab: 'movies', chartMode: 'total', showAllMovies: false,
+        tab: 'movies', chartMode: 'total', metric: 'sold', shifted: false, showAllMovies: false,
         data: null
     };
 
@@ -315,9 +338,36 @@
     }
 
     /* ---------- фільтри: період, додаткові ---------- */
+    const MONTHS = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+    const dm = (d) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+    function periodText() {
+        const f = state.from, t = state.to;
+        if (f === t) return f === TODAY ? `Сьогодні, ${dm(t)}` : f === addDays(TODAY, -1) ? `Вчора, ${dm(t)}` : `${dm(t)} ${t.slice(0, 4)}`;
+        if (f.slice(0, 7) === t.slice(0, 7)) return `${Number(f.slice(8, 10))} – ${dm(t)} ${t.slice(0, 4)}`;
+        const y = f.slice(0, 4) === t.slice(0, 4) ? '' : ' ' + f.slice(0, 4);
+        return `${dm(f)}${y} – ${dm(t)} ${t.slice(0, 4)}`;
+    }
+    function renderPeriodNav() {
+        $('periodLabel').textContent = periodText();
+        $('nextBtn').disabled = state.to >= TODAY;
+        const first = state.data?.coverage?.firstDay;
+        $('prevBtn').disabled = !!first && state.from <= first;
+    }
+    // Зсув на довжину поточного періоду; не виходимо за сьогодні
+    function shiftPeriod(dir) {
+        const n = Math.round((Date.parse(state.to) - Date.parse(state.from)) / 86400000) + 1;
+        let from = addDays(state.from, dir * n), to = addDays(state.to, dir * n);
+        if (to > TODAY) { to = TODAY; from = addDays(TODAY, -(n - 1)); }
+        if (to === state.to) return;
+        state.from = from; state.to = to;
+        state.period = 'custom'; state.shifted = true;
+        renderChips(); load();
+    }
+
     function renderChips() {
-        $('periodChips').innerHTML = PERIODS.map(([k, label]) => `<button class="chip${state.period === k ? ' active' : ''}" data-p="${k}">${label}</button>`).join('');
-        $('customRange').hidden = state.period !== 'custom';
+        $('periodChips').innerHTML = PERIODS.map(([k, label]) => `<button class="chip${state.period === k && !state.shifted ? ' active' : ''}" data-p="${k}">${label}</button>`).join('');
+        $('customRange').hidden = state.period !== 'custom' || state.shifted;
+        renderPeriodNav();
         $('fromDate').value = state.from; $('toDate').value = state.to;
         $('fromDate').max = $('toDate').max = TODAY;
     }
@@ -371,6 +421,7 @@
         const d = state.data;
         $('emptyCard').hidden = true;
         $('foot').innerHTML = footText(d);
+        renderPeriodNav();
         if (d.totals.sessions === 0) {
             const c = d.coverage;
             showEmpty('Немає даних за цей період',
@@ -403,6 +454,7 @@
         $('kpis').innerHTML = `
             <div class="kpi"><div class="kpi-label">Продано</div><div class="kpi-value">${fmt(t.sold)}</div><div class="kpi-sub ${cls}" title="${esc(title)}">${sub}</div></div>
             <div class="kpi"><div class="kpi-label">Сеансів</div><div class="kpi-value">${fmt(t.sessions)}</div><div class="kpi-sub"></div></div>
+            <div class="kpi"><div class="kpi-label">Заповненість</div><div class="kpi-value">${t.fill == null ? '—' : fmt(t.fill) + '%'}</div><div class="kpi-sub" title="Частка проданих місць від усіх місць у залах">${t.fill == null ? '' : 'місць у залах'}</div></div>
             <div class="kpi"><div class="kpi-label">На сеанс</div><div class="kpi-value">${fmt(t.avg)}</div><div class="kpi-sub"></div></div>`;
     }
 
@@ -436,27 +488,38 @@
         Chart.defaults.font.size = 12;
         const ctx = $('chart').getContext('2d');
         const oneDay = d.days.length === 1;
+        const hasFill = d.totals.fill != null;
+        const fillMode = hasFill && state.metric === 'fill';
+        $('chartMetric').hidden = !hasFill;
+        [...$('chartMetric').children].forEach(b => b.classList.toggle('active', b.dataset.metric === (fillMode ? 'fill' : 'sold')));
+        const val = (p) => (fillMode ? p.fill : p.sold);
         const split = !oneDay && state.chartMode === 'split' && d.cinemas.length > 1;
         $('chartMode').hidden = oneDay || d.cinemas.length < 2;
         [...$('chartMode').children].forEach(b => b.classList.toggle('active', b.dataset.mode === state.chartMode));
-        $('chartTitle').textContent = oneDay ? 'Продано за годинами початку сеансів' : 'Продано по днях';
+        const what = fillMode ? 'Заповненість' : 'Продано';
+        $('chartTitle').textContent = oneDay ? `${what} за годинами початку сеансів` : `${what} по днях`;
 
-        if (oneDay) return renderHoursChart(ctx, d);
+        if (oneDay) return renderHoursChart(ctx, d, fillMode);
 
         const colorOf = (id) => PALETTE[Math.max(0, state.cinemas.findIndex(c => c.id === id)) % PALETTE.length];
         const series = split
             ? d.cinemas.map(id => ({ label: state.cinemas.find(c => c.id === id)?.name || id, color: colorOf(id), points: d.byDayCinema[id] }))
-            : [{ label: 'Продано', color: PALETTE[0], points: d.byDay }];
+            : [{ label: what, color: PALETTE[0], points: d.byDay }];
         const last = d.days.length - 1;
         const partialToday = d.coverage.includesToday && d.days[last] === d.today;
         const showPoints = d.days.length <= 16;   // на довгих періодах точки лише при наведенні
 
         const o = baseOptions();
+        if (fillMode) { o.scales.y.suggestedMax = 100; o.scales.y.max = 100; o.scales.y.ticks.callback = (v) => v + '%'; }
         o.plugins.legend = { display: split, position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, padding: 14, color: '#495057' } };
         o.plugins.tooltip.callbacks = {
             title: (items) => dayLabel(d.days[items[0].dataIndex], true),
-            label: (item) => ` ${item.dataset.label}: ${fmt(item.parsed.y)}`,
-            afterBody: (items) => split ? '' : `Сеансів: ${fmt(series[0].points[items[0].dataIndex].sessions)}`
+            label: (item) => ` ${item.dataset.label}: ${fmt(item.parsed.y)}${fillMode ? '%' : ''}`,
+            afterBody: (items) => {
+                if (split) return '';
+                const p = series[0].points[items[0].dataIndex];
+                return fillMode ? `Продано: ${fmt(p.sold)} · сеансів: ${fmt(p.sessions)}` : `Сеансів: ${fmt(p.sessions)}`;
+            }
         };
         chart = new Chart(ctx, {
             type: 'line',
@@ -464,7 +527,7 @@
                 labels: d.days.map(x => dayLabel(x, false)),
                 datasets: series.map(s => ({
                     label: s.label,
-                    data: s.points.map(p => (p.sessions ? p.sold : null)),   // день без сеансів — пропуск, а не нуль
+                    data: s.points.map(p => (p.sessions && val(p) != null ? val(p) : null)),   // день без сеансів — пропуск, а не нуль
                     borderColor: s.color, borderWidth: 2.2, tension: 0, spanGaps: false,
                     pointRadius: showPoints ? 3.2 : 0, pointHoverRadius: 5, pointBackgroundColor: '#fff', pointBorderWidth: 2, pointBorderColor: s.color,
                     fill: !split,
@@ -482,17 +545,22 @@
         });
     }
 
-    function renderHoursChart(ctx, d) {
+    function renderHoursChart(ctx, d, fillMode) {
         const order = [...Array(16).keys()].map(i => i + 8).concat([0, 1, 2, 3, 4, 5, 6, 7]);   // кіно-доба: з 08:00 до 07:00
         let hrs = order.map(h => d.hours[h]);
         const first = hrs.findIndex(h => h.sold > 0);
         let lastIdx = hrs.length - 1; while (lastIdx > 0 && hrs[lastIdx].sold === 0) lastIdx--;
         hrs = hrs.slice(Math.max(0, first), lastIdx + 1);
         const o = baseOptions();
-        o.plugins.tooltip.callbacks = { title: (i) => `Початок о ${String(hrs[i[0].dataIndex].hour).padStart(2, '0')}:00`, label: (i) => ` Продано: ${fmt(i.parsed.y)}` };
+        if (fillMode) { o.scales.y.max = 100; o.scales.y.ticks.callback = (v) => v + '%'; }
+        o.plugins.tooltip.callbacks = {
+            title: (i) => `Початок о ${String(hrs[i[0].dataIndex].hour).padStart(2, '0')}:00`,
+            label: (i) => fillMode ? ` Заповненість: ${fmt(i.parsed.y)}%` : ` Продано: ${fmt(i.parsed.y)}`,
+            afterBody: (i) => (fillMode ? `Продано: ${fmt(hrs[i[0].dataIndex].sold)}` : '')
+        };
         chart = new Chart(ctx, {
             type: 'bar',
-            data: { labels: hrs.map(h => String(h.hour).padStart(2, '0')), datasets: [{ data: hrs.map(h => h.sold), backgroundColor: 'rgba(13,110,253,0.85)', borderRadius: 6, maxBarThickness: 34 }] },
+            data: { labels: hrs.map(h => String(h.hour).padStart(2, '0')), datasets: [{ data: hrs.map(h => (fillMode ? h.fill : h.sold)), backgroundColor: 'rgba(13,110,253,0.85)', borderRadius: 6, maxBarThickness: 34 }] },
             options: o
         });
     }
@@ -514,15 +582,15 @@
         let rows = [], clickable = false;
         const colorOf = (id) => PALETTE[Math.max(0, state.cinemas.findIndex(c => c.id === id)) % PALETTE.length];
         if (state.tab === 'movies') {
-            rows = d.movies.map(m => ({ key: m.movie, label: m.movie, sold: m.sold, share: m.share, hint: `Сеансів: ${m.sessions}` }));
+            rows = d.movies.map(m => ({ key: m.movie, label: m.movie, sold: m.sold, share: m.share, fill: m.fill, hint: `Сеансів: ${m.sessions}` }));
             clickable = !state.movie;
         } else if (state.tab === 'cinemas') {
-            rows = d.cinemasBreakdown.map(c => ({ key: c.id, label: c.name, sold: c.sold, share: c.share, color: colorOf(c.id), hint: `Сеансів: ${c.sessions}` }));
+            rows = d.cinemasBreakdown.map(c => ({ key: c.id, label: c.name, sold: c.sold, share: c.share, fill: c.fill, color: colorOf(c.id), hint: `Сеансів: ${c.sessions}` }));
         } else if (state.tab === 'formats') {
-            rows = d.formats.map(f => ({ key: f.key, label: f.label, sold: f.sold, share: f.share, hint: `Сеансів: ${f.sessions}` }));
+            rows = d.formats.map(f => ({ key: f.key, label: f.label, sold: f.sold, share: f.share, fill: f.fill, hint: `Сеансів: ${f.sessions}` }));
         } else {
             const total = d.totals.sold || 1;
-            rows = d.hours.filter(h => h.sold > 0).map(h => ({ key: h.hour, label: `${String(h.hour).padStart(2, '0')}:00`, sold: h.sold, share: Math.round(h.sold / total * 1000) / 10 }))
+            rows = d.hours.filter(h => h.sold > 0).map(h => ({ key: h.hour, label: `${String(h.hour).padStart(2, '0')}:00`, sold: h.sold, fill: h.fill, share: Math.round(h.sold / total * 1000) / 10 }))
                 .sort((a, b) => (a.key < 8 ? a.key + 24 : a.key) - (b.key < 8 ? b.key + 24 : b.key));
         }
 
@@ -532,7 +600,7 @@
         const max = Math.max(1, ...rows.map(r => r.sold));
         $('bars').innerHTML = shown.map((r, i) => `
             <div class="bar-row${clickable ? ' clickable' : ''}" data-i="${i}" ${clickable ? 'title="Показати лише цей фільм"' : (r.hint ? `title="${esc(r.hint)}"` : '')}>
-                <div class="bar-top"><span class="bar-label">${esc(r.label)}</span><span class="bar-val"><b>${fmt(r.sold)}</b><i>${fmt(r.share)}%</i></span></div>
+                <div class="bar-top"><span class="bar-label">${esc(r.label)}</span><span class="bar-val"><b>${fmt(r.sold)}</b><i>${fmt(r.share)}%</i>${r.fill != null ? `<em title="Заповненість залів">${fmt(r.fill)}%</em>` : ''}</span></div>
                 <div class="bar-track"><div class="bar-fill" style="width:${Math.max(1.5, r.sold / max * 100)}%;${r.color ? `background:${r.color}` : ''}"></div></div>
             </div>`).join('');
         $('bars')._rows = shown;
@@ -558,6 +626,7 @@
 
         $('periodChips').addEventListener('click', (e) => {
             const p = e.target.dataset.p; if (!p) return;
+            state.shifted = false;
             if (p === 'custom') { state.period = 'custom'; renderChips(); return; }   // дати вибираються нижче, запит — після вибору
             state.period = p; applyPeriod(); renderChips(); load();
         });
@@ -565,8 +634,10 @@
             const f = $('fromDate').value, t = $('toDate').value;
             if (!f || !t) return;
             state.from = f <= t ? f : t; state.to = f <= t ? t : f;
-            state.period = 'custom'; renderChips(); load();
+            state.period = 'custom'; state.shifted = false; renderChips(); load();
         };
+        $('prevBtn').addEventListener('click', () => shiftPeriod(-1));
+        $('nextBtn').addEventListener('click', () => shiftPeriod(1));
         $('fromDate').addEventListener('change', onRange);
         $('toDate').addEventListener('change', onRange);
 
@@ -581,6 +652,10 @@
             if (e.target.dataset.clear === 'movie') { state.movie = ''; load(); }
         });
 
+        $('chartMetric').addEventListener('click', (e) => {
+            if (!e.target.dataset.metric) return;
+            state.metric = e.target.dataset.metric; renderChart(state.data);
+        });
         $('chartMode').addEventListener('click', (e) => {
             if (!e.target.dataset.mode) return;
             state.chartMode = e.target.dataset.mode; renderChart(state.data);

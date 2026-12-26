@@ -54,30 +54,40 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
     const days = enumerateDays(from, to);
     const rows = store.statsRows(from, to, ids).filter(pass);
 
-    const byDay = new Map(days.map(d => [d, { sold: 0, sessions: 0 }]));
-    const byDayCinema = new Map(ids.map(id => [id, new Map(days.map(d => [d, { sold: 0, sessions: 0 }]))]));
+    const blank = () => ({ sold: 0, sessions: 0, seats: 0, soldSeated: 0 });
+    const byDay = new Map(days.map(d => [d, blank()]));
+    const byDayCinema = new Map(ids.map(id => [id, new Map(days.map(d => [d, blank()]))]));
     const movies = new Map(), cin = new Map(), fmt = new Map();
-    const hours = new Array(24).fill(0);
-    let sold = 0, sessions = 0;
+    const hours = Array.from({ length: 24 }, blank);
+    const capOf = store.hallCapacity();
+    // Заповненість = продано / усі місця, але лише по сеансах, де місткість відома
+    const addTo = (o, r, cap) => {
+        o.sold += r.sold; o.sessions += 1;
+        if (cap > 0) { o.seats += cap; o.soldSeated += Math.min(r.sold, cap); }
+    };
+    const fillOf = (o) => (o.seats > 0 ? Math.round((o.soldSeated / o.seats) * 1000) / 10 : null);
+    const total = blank();
 
     for (const r of rows) {
+        const cap = r.seats || capOf.get(r.cinema + '|' + r.hall) || 0;
         const add = (m, key) => {
-            const o = m.get(key) || { sold: 0, sessions: 0 };
-            o.sold += r.sold; o.sessions += 1; m.set(key, o);
+            const o = m.get(key) || blank();
+            addTo(o, r, cap); m.set(key, o);
         };
         const d = byDay.get(r.day); if (!d) continue;
-        d.sold += r.sold; d.sessions += 1;
-        const dc = byDayCinema.get(r.cinema)?.get(r.day); if (dc) { dc.sold += r.sold; dc.sessions += 1; }
+        addTo(d, r, cap);
+        const dc = byDayCinema.get(r.cinema)?.get(r.day); if (dc) addTo(dc, r, cap);
         add(movies, cleanTitle(r.movie));
         add(cin, r.cinema);
         add(fmt, formatOf(r));
-        hours[kyivHour(r.start_ms)] += r.sold;
-        sold += r.sold; sessions += 1;
+        addTo(hours[kyivHour(r.start_ms)], r, cap);
+        addTo(total, r, cap);
     }
+    const sold = total.sold, sessions = total.sessions;
 
     const share = (v) => (sold > 0 ? Math.round((v / sold) * 1000) / 10 : 0);
     const list = (m, extra) => [...m.entries()]
-        .map(([key, v]) => ({ ...extra(key), sold: v.sold, sessions: v.sessions, share: share(v.sold) }))
+        .map(([key, v]) => ({ ...extra(key), sold: v.sold, sessions: v.sessions, share: share(v.sold), fill: fillOf(v) }))
         .sort((a, b) => b.sold - a.sold);
 
     // Порівняння з попереднім періодом такої ж довжини. Поточний (незавершений) день не враховуємо,
@@ -97,18 +107,19 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
     }
 
     const cov = store.coverage();
+    const pub = (o) => ({ sold: o.sold, sessions: o.sessions, fill: fillOf(o) });
     return {
         from, to, days, today,
         cinemas: ids,
-        totals: { sold, sessions, avg: sessions ? Math.round((sold / sessions) * 10) / 10 : 0, delta },
-        byDay: days.map(d => ({ day: d, ...byDay.get(d) })),
-        byDayCinema: Object.fromEntries(ids.map(id => [id, days.map(d => ({ day: d, ...byDayCinema.get(id).get(d) }))])),
+        totals: { sold, sessions, avg: sessions ? Math.round((sold / sessions) * 10) / 10 : 0, fill: fillOf(total), delta },
+        byDay: days.map(d => ({ day: d, ...pub(byDay.get(d)) })),
+        byDayCinema: Object.fromEntries(ids.map(id => [id, days.map(d => ({ day: d, ...pub(byDayCinema.get(id).get(d)) }))])),
         movies: list(movies, (k) => ({ movie: k })).slice(0, 60),
         moviesTotal: movies.size,
         cinemasBreakdown: list(cin, (k) => ({ id: k, name: nameOf[k] || k })),
-        formats: FORMATS.map(f => ({ key: f.key, label: f.label, sold: fmt.get(f.key)?.sold || 0, sessions: fmt.get(f.key)?.sessions || 0, share: share(fmt.get(f.key)?.sold || 0) }))
+        formats: FORMATS.map(f => ({ key: f.key, label: f.label, sold: fmt.get(f.key)?.sold || 0, sessions: fmt.get(f.key)?.sessions || 0, share: share(fmt.get(f.key)?.sold || 0), fill: fmt.has(f.key) ? fillOf(fmt.get(f.key)) : null }))
             .filter(f => f.sessions > 0).sort((a, b) => b.sold - a.sold),
-        hours: hours.map((v, h) => ({ hour: h, sold: v })),
+        hours: hours.map((v, h) => ({ hour: h, sold: v.sold, sessions: v.sessions, fill: fillOf(v) })),
         coverage: { firstDay: cov.firstDay, lastDay: cov.lastDay, includesToday: to >= today }
     };
 }

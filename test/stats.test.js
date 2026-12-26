@@ -14,7 +14,7 @@ function seed(rows) {
         const id = 's' + (n++);
         const startMs = Date.parse(r.start);
         store.upsertCatalog(r.cinema, [{ id, movie: r.movie, startMs, nextPoll: null }], r.start.slice(0, 10), r.start.slice(0, 10), startMs - 1000);
-        store.saveCounts(id, { hall: r.hall || 'Зал 1', dimension: r.dim || '2D', duration: 120, sold: r.sold, booked: 0 }, startMs, null, true);
+        store.saveCounts(id, { hall: r.hall || 'Зал 1', dimension: r.dim || '2D', duration: 120, seats: r.seats ?? null, sold: r.sold, booked: 0 }, startMs, null, true);
     }
     return store;
 }
@@ -88,4 +88,18 @@ test('порожня база: нулі й без помилок', () => {
     assert.equal(r.byDay.length, 7);
     assert.equal(r.coverage.firstDay, null);
     assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+});
+
+test('заповненість: продано / місця; сеанси зі старих даних беруть місткість залу', () => {
+    const store = seed([
+        { cinema: '13', start: '2026-12-20T10:00:00Z', movie: 'А', sold: 50, hall: 'Зал 1', seats: 100 },
+        { cinema: '13', start: '2026-12-20T15:00:00Z', movie: 'А', sold: 30, hall: 'Зал 1' },          // місць не збережено → 100 із залу
+        { cinema: '5', start: '2026-12-20T15:00:00Z', movie: 'Б', sold: 40, hall: 'Невідомий' },        // місткість невідома → не враховується
+    ]);
+    const r = run(store, { from: '2026-12-20', to: '2026-12-20' });
+    assert.equal(r.totals.fill, 40);                                                                    // (50+30) / 200
+    assert.equal(r.totals.sold, 120);
+    assert.equal(r.byDay[0].fill, 40);
+    assert.equal(r.movies.find(m => m.movie === 'Б').fill, null);
+    assert.equal(run(createStore(':memory:'), { from: '2026-12-20', to: '2026-12-20' }).totals.fill, null);
 });

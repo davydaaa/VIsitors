@@ -52,6 +52,11 @@ function createStore(file) {
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
     `);
 
+    // Міграція: загальна кількість місць у залі сеансу (для заповненості)
+    if (!db.prepare(`PRAGMA table_info(sessions)`).all().some(c => c.name === 'seats')) {
+        db.exec(`ALTER TABLE sessions ADD COLUMN seats INTEGER`);
+    }
+
     const q = {
         upsert: db.prepare(`
             INSERT INTO sessions (id, cinema, day, start_ms, movie, seen_ms, next_poll_ms)
@@ -68,7 +73,7 @@ function createStore(file) {
         dueCount: db.prepare(`SELECT COUNT(*) n FROM sessions WHERE final = 0 AND next_poll_ms IS NOT NULL AND next_poll_ms <= ?`),
         prev: db.prepare(`SELECT sold, booked FROM sessions WHERE id = ?`),
         saveCounts: db.prepare(`UPDATE sessions SET hall = COALESCE(@hall, hall), dimension = COALESCE(@dimension, dimension),
-                                duration = COALESCE(@duration, duration), sold = @sold, booked = @booked,
+                                duration = COALESCE(@duration, duration), seats = COALESCE(@seats, seats), sold = @sold, booked = @booked,
                                 updated_ms = @ts, next_poll_ms = @next, final = @final, fails = 0 WHERE id = @id`),
         snap: db.prepare(`INSERT INTO snapshots (session_id, ts_ms, sold, booked) VALUES (?, ?, ?, ?)`),
         fail: db.prepare(`UPDATE sessions SET fails = fails + 1, next_poll_ms = @next, final = @final WHERE id = @id`),
@@ -127,7 +132,7 @@ function createStore(file) {
             db.transaction(() => {
                 const prev = q.prev.get(id);
                 q.saveCounts.run({
-                    id, hall: data.hall ?? null, dimension: data.dimension ?? null, duration: data.duration ?? null,
+                    id, hall: data.hall ?? null, dimension: data.dimension ?? null, duration: data.duration ?? null, seats: data.seats ?? null,
                     sold: data.sold, booked: data.booked, ts, next: nextPollMs, final: isFinal ? 1 : 0
                 });
                 if (!prev || prev.sold == null || prev.sold !== data.sold || prev.booked !== data.booked) {
@@ -160,9 +165,19 @@ function createStore(file) {
         statsRows(fromDay, toDay, cinemaIds) {
             if (!cinemaIds.length) return [];
             const marks = cinemaIds.map(() => '?').join(',');
-            return db.prepare(`SELECT cinema, day, start_ms, movie, hall, dimension, sold FROM sessions
+            return db.prepare(`SELECT cinema, day, start_ms, movie, hall, dimension, sold, seats FROM sessions
                                WHERE day BETWEEN ? AND ? AND cinema IN (${marks}) AND updated_ms IS NOT NULL AND sold IS NOT NULL`)
                 .all(fromDay, toDay, ...cinemaIds);
+        },
+        // Місткість залів: найбільша кількість місць, яку бачили для пари «кінотеатр + зал».
+        // Потрібна, щоб порахувати заповненість і для сеансів, зібраних до появи колонки seats.
+        hallCapacity() {
+            const m = new Map();
+            for (const r of db.prepare(`SELECT cinema, hall, MAX(seats) seats FROM sessions
+                                        WHERE seats IS NOT NULL AND hall IS NOT NULL GROUP BY cinema, hall`).all()) {
+                m.set(r.cinema + '|' + r.hall, r.seats);
+            }
+            return m;
         },
         coverage() {
             const r = db.prepare(`SELECT MIN(day) firstDay, MAX(day) lastDay FROM sessions WHERE updated_ms IS NOT NULL`).get();
