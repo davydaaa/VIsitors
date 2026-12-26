@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Статистика · Планета Кіно</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <style>
+        :root {
+            --bg: #f8f9fa;
+            --surface: #ffffff;
+            --text: #212529;
+            --text-muted: #6c757d;
+            --text-faint: #98a2b3;
+            --primary: #0d6efd;
+            --border: #dee2e6;
+            --track: #eef1f5;
+            --up: #198754;
+            --down: #dc3545;
+            --radius: 12px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg); color: var(--text); line-height: 1.5; margin: 0; padding: 20px;
+        }
+        .container { max-width: 800px; margin: 0 auto; }
+        .card {
+            background: var(--surface); border-radius: var(--radius); padding: 22px 24px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); margin-bottom: 20px;
+            transition: opacity 0.2s;
+        }
+        .loading .card, .loading .kpis { opacity: 0.55; pointer-events: none; }
+
+        /* Шапка */
+        .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+        .topbar h1 { margin: 0; font-size: 1.5rem; }
+        .icon-btn {
+            flex: none; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
+            border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: #495057;
+            text-decoration: none; cursor: pointer; transition: background 0.15s, color 0.15s;
+        }
+        .icon-btn:hover { background: #f1f3f5; color: var(--text); }
+        .icon-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+        /* Фільтри */
+        .select-like {
+            width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 11px 14px; font: inherit; font-size: 1rem; color: var(--text); text-align: left;
+            background: var(--surface); border: 1px solid var(--border); border-radius: 10px; cursor: pointer;
+        }
+        .select-like:hover { border-color: #b8c2cf; }
+        .select-like[aria-expanded="true"] { border-color: var(--primary); }
+        .select-like svg { flex: none; width: 16px; height: 16px; stroke: #6c757d; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; }
+        .select-like[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+        .panel { margin-top: 10px; padding: 6px 4px 4px; border: 1px solid var(--border); border-radius: 10px; background: #fcfcfd; max-height: min(420px, 60vh); overflow: auto; }
+        .panel[hidden], [hidden] { display: none !important; }
+        .panel-top { display: flex; justify-content: flex-end; padding: 4px 10px 2px; }
+        .link-btn { border: 0; background: none; padding: 4px 2px; font: inherit; font-size: 0.85rem; color: var(--primary); cursor: pointer; }
+        .link-btn:hover { text-decoration: underline; }
+        .city-head, .cin { display: flex; align-items: center; gap: 10px; padding: 7px 12px; cursor: pointer; border-radius: 8px; }
+        .city-head { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); margin-top: 4px; }
+        .cin { font-size: 0.97rem; padding-left: 28px; }
+        .cin:hover, .city-head:hover { background: #f1f4f8; }
+        .panel input[type="checkbox"], .more input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+
+        .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+        .chip {
+            padding: 7px 14px; font: inherit; font-size: 0.9rem; color: #495057; background: var(--surface);
+            border: 1px solid var(--border); border-radius: 999px; cursor: pointer; transition: all 0.15s; white-space: nowrap;
+        }
+        .chip:hover { border-color: #b8c2cf; }
+        .chip.active { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 2px 6px rgba(13, 110, 253, 0.25); }
+
+        .range { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+        .range input, .more select {
+            flex: 1; min-width: 0; padding: 9px 12px; font: inherit; font-size: 16px; color: var(--text);
+            background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+        }
+        .range span { color: var(--text-faint); }
+
+        .more-toggle { margin-top: 14px; display: inline-flex; align-items: center; gap: 4px; }
+        .more { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; }
+        .more select { flex: none; min-width: 170px; }
+        .more label.check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.95rem; cursor: pointer; }
+        .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .tag {
+            display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px 5px 12px; font-size: 0.85rem;
+            color: #1d4ed8; background: #e7f0ff; border: 1px solid #bcd3ff; border-radius: 999px;
+        }
+        .tag button { border: 0; background: none; padding: 0 2px; font-size: 1.05rem; line-height: 1; color: inherit; cursor: pointer; opacity: 0.7; }
+        .tag button:hover { opacity: 1; }
+
+        /* Показники */
+        .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; transition: opacity 0.2s; }
+        .kpi { background: var(--surface); border-radius: var(--radius); padding: 16px 18px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .kpi-label { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+        .kpi-value { font-size: 1.7rem; font-weight: 700; line-height: 1.25; margin-top: 2px; font-variant-numeric: tabular-nums; }
+        .kpi-sub { min-height: 1.2em; font-size: 0.8rem; font-weight: 600; color: var(--text-faint); }
+        .kpi-sub.up { color: var(--up); }
+        .kpi-sub.down { color: var(--down); }
+
+        /* Графік */
+        .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+        .head h2 { margin: 0; font-size: 1.05rem; border: 0; padding: 0; }
+        .seg { display: inline-flex; padding: 3px; background: #e9ecef; border-radius: 10px; }
+        .seg button {
+            padding: 6px 13px; font: inherit; font-size: 0.85rem; color: var(--text-muted); background: none;
+            border: 0; border-radius: 8px; cursor: pointer; white-space: nowrap;
+        }
+        .seg button.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+        .chart-wrap { position: relative; height: 260px; }
+
+        /* Розбивка */
+        .bars { display: flex; flex-direction: column; gap: 4px; }
+        .bar-row { padding: 7px 10px; margin: 0 -10px; border-radius: 10px; }
+        .bar-row.clickable { cursor: pointer; }
+        .bar-row.clickable:hover { background: #f4f7fb; }
+        .bar-top { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+        .bar-label { min-width: 0; font-size: 0.95rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+        .bar-val { flex: none; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+        .bar-val b { font-weight: 700; }
+        .bar-val i { margin-left: 8px; font-style: normal; font-size: 0.8rem; color: var(--text-faint); }
+        .bar-track { height: 6px; margin-top: 6px; background: var(--track); border-radius: 99px; overflow: hidden; }
+        .bar-fill { height: 100%; background: var(--primary); border-radius: 99px; opacity: 0.88; }
+        .more-btn { margin-top: 8px; }
+
+        .empty { padding: 36px 8px; text-align: center; color: var(--text-muted); }
+        .empty b { display: block; margin-bottom: 4px; color: var(--text); font-size: 1.05rem; }
+        .foot { margin: 4px 2px 24px; font-size: 0.8rem; color: var(--text-faint); }
+
+        @media (max-width: 600px) {
+            body { padding: 14px; }
+            .card { padding: 18px 16px; margin-bottom: 14px; }
+            .topbar h1 { font-size: 1.35rem; }
+            .chip { padding: 6px 12px; font-size: 0.86rem; }
+            .kpis { gap: 8px; margin-bottom: 14px; }
+            .kpi { padding: 12px 12px; }
+            .kpi-label { font-size: 0.68rem; }
+            .kpi-value { font-size: 1.3rem; }
+            .kpi-sub { font-size: 0.72rem; }
+            .chart-wrap { height: 215px; }
+            .more select { flex: 1; }
+            .range { flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+<div class="container" id="root">
+
+    <div class="topbar">
+        <a class="icon-btn" href="/" id="backLink" aria-label="До сеансів" title="До сеансів">
+            <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+        </a>
+        <h1>Статистика</h1>
+    </div>
+
+    <!-- Фільтри -->
+    <div class="card">
+        <button class="select-like" id="cinemaBtn" aria-expanded="false" aria-controls="cinemaPanel">
+            <span id="cinemaBtnText">Усі кінотеатри</span>
+            <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="panel" id="cinemaPanel" hidden></div>
+
+        <div class="chips" id="periodChips"></div>
+        <div class="range" id="customRange" hidden>
+            <input type="date" id="fromDate" aria-label="Від">
+            <span>—</span>
+            <input type="date" id="toDate" aria-label="До">
+        </div>
+
+        <button class="link-btn more-toggle" id="moreBtn" aria-expanded="false">Ще фільтри</button>
+        <div class="more" id="morePanel" hidden>
+            <select id="formatSel" aria-label="Формат">
+                <option value="">Усі формати</option>
+            </select>
+            <label class="check"><input type="checkbox" id="ovChk"> Лише мовою оригіналу</label>
+        </div>
+        <div class="tags" id="activeTags" hidden></div>
+    </div>
+
+    <div id="content">
+        <div class="kpis" id="kpis"></div>
+
+        <div class="card" id="chartCard">
+            <div class="head">
+                <h2 id="chartTitle">Продано по днях</h2>
+                <div class="seg" id="chartMode" hidden>
+                    <button data-mode="total" class="active">Разом</button>
+                    <button data-mode="split">По кінотеатрах</button>
+                </div>
+            </div>
+            <div class="chart-wrap"><canvas id="chart" role="img" aria-label="Графік продажів"></canvas></div>
+        </div>
+
+        <div class="card" id="breakCard">
+            <div class="head"><div class="seg" id="tabs"></div></div>
+            <div class="bars" id="bars"></div>
+            <button class="link-btn more-btn" id="showMore" hidden></button>
+        </div>
+
+        <div class="empty card" id="emptyCard" hidden></div>
+        <p class="foot" id="foot"></p>
+    </div>
+</div>
+
+<script src="/vendor/chart.umd.js"></script>
+<script>
+(() => {
+    const $ = (id) => document.getElementById(id);
+    const nf = new Intl.NumberFormat('uk-UA');
+    const fmt = (n) => nf.format(Math.round(n * 10) / 10);
+    const PALETTE = ['#0d6efd', '#20c997', '#fd7e14', '#6f42c1', '#d63384', '#198754', '#0dcaf0', '#e0a800', '#6c757d'];
+    const PERIODS = [['today', 'Сьогодні'], ['yesterday', 'Вчора'], ['7', '7 днів'], ['30', '30 днів'], ['90', '90 днів'], ['custom', 'Свій']];
+    const FORMATS = [['2d', '2D'], ['3d', '3D'], ['imax', 'IMAX'], ['4dx', '4DX'], ['relux', "RE'LUX"]];
+
+    // «Сьогодні» — UTC-дата, так само як день сеансу в базі
+    const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+    const TODAY = new Date().toISOString().slice(0, 10);
+    const ddmm = (d) => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4);
+    const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return (a === 1 && b !== 11) ? one : (a >= 2 && a <= 4 && (b < 10 || b >= 20)) ? few : many; };
+
+    const state = {
+        cinemas: [],            // [{ id, name, city }] — усі доступні
+        selected: new Set(),
+        period: '7', from: addDays(TODAY, -6), to: TODAY,
+        movie: '', format: '', ov: false,
+        tab: 'movies', chartMode: 'total', showAllMovies: false,
+        data: null
+    };
+
+    let chart = null, reqSeq = 0;
+
+    /* ---------- адреса сторінки (щоб можна було зберегти/надіслати посилання) ---------- */
+    function readUrl() {
+        const q = new URLSearchParams(location.search);
+        const p = q.get('p');
+        if (PERIODS.some(x => x[0] === p)) state.period = p;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '') && /^\d{4}-\d{2}-\d{2}$/.test(q.get('to') || '')) {
+            state.from = q.get('from'); state.to = q.get('to'); state.period = 'custom';
+        }
+        state.movie = q.get('movie') || '';
+        state.format = FORMATS.some(f => f[0] === q.get('f')) ? q.get('f') : '';
+        state.ov = q.get('ov') === '1';
+        return (q.get('c') || '').split(',').filter(Boolean);
+    }
+    function writeUrl() {
+        const q = new URLSearchParams();
+        if (state.selected.size && state.selected.size < state.cinemas.length) q.set('c', [...state.selected].join(','));
+        if (state.period === 'custom') { q.set('from', state.from); q.set('to', state.to); } else if (state.period !== '7') q.set('p', state.period);
+        if (state.movie) q.set('movie', state.movie);
+        if (state.format) q.set('f', state.format);
+        if (state.ov) q.set('ov', '1');
+        const s = q.toString();
+        history.replaceState(null, '', '/stats' + (s ? '?' + s : ''));
+    }
+
+    function applyPeriod() {
+        if (state.period === 'custom') return;
+        const n = { today: 0, yesterday: 0, '7': 6, '30': 29, '90': 89 }[state.period];
+        state.to = state.period === 'yesterday' ? addDays(TODAY, -1) : TODAY;
+        state.from = addDays(state.to, -n);
+    }
+
+    /* ---------- фільтри: кінотеатри ---------- */
+    function cinemaLabel() {
+        const n = state.selected.size, all = state.cinemas.length;
+        if (n === all) return `Усі кінотеатри (${all})`;
+        if (n === 1) { const c = state.cinemas.find(c => state.selected.has(c.id)); return c.name; }
+        const cities = new Set(state.cinemas.filter(c => state.selected.has(c.id)).map(c => c.city));
+        const inCity = cities.size === 1 ? [...cities][0] : null;
+        return `${n} ${plural(n, 'кінотеатр', 'кінотеатри', 'кінотеатрів')}` + (inCity ? ` · ${inCity}` : '');
+    }
+
+    function renderCinemaPanel() {
+        const byCity = new Map();
+        state.cinemas.forEach(c => { if (!byCity.has(c.city)) byCity.set(c.city, []); byCity.get(c.city).push(c); });
+        const el = $('cinemaPanel');
+        el.innerHTML = '<div class="panel-top"><button class="link-btn" data-act="all">Усі кінотеатри</button></div>';
+        for (const [city, list] of byCity) {
+            const head = document.createElement('label');
+            head.className = 'city-head';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.dataset.city = city;
+            const on = list.filter(c => state.selected.has(c.id)).length;
+            cb.checked = on === list.length;
+            cb.indeterminate = on > 0 && on < list.length;
+            head.append(cb, document.createTextNode(city));
+            el.appendChild(head);
+            list.forEach(c => {
+                const row = document.createElement('label');
+                row.className = 'cin';
+                const i = document.createElement('input');
+                i.type = 'checkbox'; i.value = c.id; i.checked = state.selected.has(c.id);
+                row.append(i, document.createTextNode(c.name));
+                el.appendChild(row);
+            });
+        }
+        $('cinemaBtnText').textContent = cinemaLabel();
+    }
+
+    function onPanelChange(e) {
+        const t = e.target;
+        if (t.dataset.city) {
+            state.cinemas.filter(c => c.city === t.dataset.city).forEach(c => t.checked ? state.selected.add(c.id) : state.selected.delete(c.id));
+        } else if (t.value) {
+            t.checked ? state.selected.add(t.value) : state.selected.delete(t.value);
+        }
+        if (state.selected.size === 0) state.selected.add(state.cinemas[0].id);   // має лишатись хоча б один
+        renderCinemaPanel();
+        load();
+    }
+
+    /* ---------- фільтри: період, додаткові ---------- */
+    function renderChips() {
+        $('periodChips').innerHTML = PERIODS.map(([k, label]) => `<button class="chip${state.period === k ? ' active' : ''}" data-p="${k}">${label}</button>`).join('');
+        $('customRange').hidden = state.period !== 'custom';
+        $('fromDate').value = state.from; $('toDate').value = state.to;
+        $('fromDate').max = $('toDate').max = TODAY;
+    }
+
+    function renderMore() {
+        $('formatSel').value = state.format;
+        $('ovChk').checked = state.ov;
+        const n = (state.format ? 1 : 0) + (state.ov ? 1 : 0);
+        $('moreBtn').textContent = 'Ще фільтри' + (n ? ` · ${n}` : '');
+        const tags = [];
+        if (state.movie) tags.push(`<span class="tag">${esc(state.movie)}<button data-clear="movie" aria-label="Прибрати фільтр за фільмом">×</button></span>`);
+        $('activeTags').innerHTML = tags.join('');
+        $('activeTags').hidden = tags.length === 0;
+    }
+
+    const esc = (s) => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+    /* ---------- завантаження даних ---------- */
+    async function load() {
+        const seq = ++reqSeq;
+        writeUrl();
+        renderMore();
+        $('root').classList.add('loading');
+        const q = new URLSearchParams({ from: state.from, to: state.to, cinemas: [...state.selected].join(',') });
+        if (state.movie) q.set('movie', state.movie);
+        if (state.format) q.set('format', state.format);
+        if (state.ov) q.set('ov', '1');
+        try {
+            const r = await fetch('/api/stats?' + q);
+            const d = await r.json();
+            if (d.error) throw new Error(d.error);
+            if (seq !== reqSeq) return;
+            state.data = d;
+            render();
+        } catch (e) {
+            if (seq !== reqSeq) return;
+            showEmpty('Не вдалося завантажити статистику', e.message || '');
+        } finally {
+            if (seq === reqSeq) $('root').classList.remove('loading');
+        }
+    }
+
+    function showEmpty(title, text) {
+        $('kpis').hidden = $('chartCard').hidden = $('breakCard').hidden = true;
+        $('emptyCard').hidden = false;
+        $('emptyCard').innerHTML = `<b>${esc(title)}</b>${esc(text)}`;
+    }
+
+    /* ---------- відображення ---------- */
+    function render() {
+        const d = state.data;
+        $('emptyCard').hidden = true;
+        $('foot').innerHTML = footText(d);
+        if (d.totals.sessions === 0) {
+            const c = d.coverage;
+            showEmpty('Немає даних за цей період',
+                c.firstDay ? `Збір даних почався ${ddmm(c.firstDay)}. Спробуйте інший період або інші фільтри.` : 'Збирач ще не накопичив даних.');
+            return;
+        }
+        $('kpis').hidden = $('chartCard').hidden = $('breakCard').hidden = false;
+        renderKpis(d);
+        renderChart(d);
+        renderBreakdown(d);
+    }
+
+    function footText(d) {
+        const c = d.coverage, parts = [];
+        if (c.firstDay) parts.push(`Дані збираються з ${ddmm(c.firstDay)}, зберігаються 90 днів.`);
+        if (c.firstDay && d.from < c.firstDay) parts.push(`До ${ddmm(c.firstDay)} даних немає.`);
+        if (c.includesToday) parts.push('Сьогоднішній день ще триває.');
+        return parts.join(' ');
+    }
+
+    function renderKpis(d) {
+        const t = d.totals;
+        let sub = '', cls = '';
+        if (t.delta) {
+            const up = t.delta.pct >= 0;
+            cls = up ? 'up' : 'down';
+            sub = `${up ? '▲' : '▼'} ${fmt(Math.abs(t.delta.pct))}%`;
+        }
+        const title = t.delta ? `Порівняно з попередніми ${t.delta.days} ${plural(t.delta.days, 'днем', 'днями', 'днями')}${t.delta.withoutToday ? ' (без сьогодні)' : ''}` : '';
+        $('kpis').innerHTML = `
+            <div class="kpi"><div class="kpi-label">Продано</div><div class="kpi-value">${fmt(t.sold)}</div><div class="kpi-sub ${cls}" title="${esc(title)}">${sub}</div></div>
+            <div class="kpi"><div class="kpi-label">Сеансів</div><div class="kpi-value">${fmt(t.sessions)}</div><div class="kpi-sub"></div></div>
+            <div class="kpi"><div class="kpi-label">На сеанс</div><div class="kpi-value">${fmt(t.avg)}</div><div class="kpi-sub"></div></div>`;
+    }
+
+    /* ---------- графік ---------- */
+    function dayLabel(day, long) {
+        const dt = new Date(day + 'T12:00:00Z');
+        if (long) return dt.toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+        if (state.data.days.length <= 10) return dt.toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+        return dt.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+    }
+
+    function baseOptions() {
+        return {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            layout: { padding: { top: 4, right: 4 } },
+            scales: {
+                x: { grid: { display: false }, border: { display: false }, ticks: { maxRotation: 0, autoSkip: true, color: '#8a94a3' } },
+                y: { beginAtZero: true, border: { display: false }, grid: { color: '#eef1f5' }, ticks: { precision: 0, maxTicksLimit: 5, color: '#8a94a3', callback: (v) => nf.format(v) } }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: { backgroundColor: '#212529', padding: 10, cornerRadius: 8, boxPadding: 4, titleFont: { weight: '600' } }
+            }
+        };
+    }
+
+    function renderChart(d) {
+        if (chart) { chart.destroy(); chart = null; }
+        Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+        Chart.defaults.font.size = 12;
+        const ctx = $('chart').getContext('2d');
+        const oneDay = d.days.length === 1;
+        const split = !oneDay && state.chartMode === 'split' && d.cinemas.length > 1;
+        $('chartMode').hidden = oneDay || d.cinemas.length < 2;
+        [...$('chartMode').children].forEach(b => b.classList.toggle('active', b.dataset.mode === state.chartMode));
+        $('chartTitle').textContent = oneDay ? 'Продано за годинами початку сеансів' : 'Продано по днях';
+
+        if (oneDay) return renderHoursChart(ctx, d);
+
+        const colorOf = (id) => PALETTE[Math.max(0, state.cinemas.findIndex(c => c.id === id)) % PALETTE.length];
+        const series = split
+            ? d.cinemas.map(id => ({ label: state.cinemas.find(c => c.id === id)?.name || id, color: colorOf(id), points: d.byDayCinema[id] }))
+            : [{ label: 'Продано', color: PALETTE[0], points: d.byDay }];
+        const last = d.days.length - 1;
+        const partialToday = d.coverage.includesToday && d.days[last] === d.today;
+        const showPoints = d.days.length <= 16;   // на довгих періодах точки лише при наведенні
+
+        const o = baseOptions();
+        o.plugins.legend = { display: split, position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 7, boxHeight: 7, padding: 14, color: '#495057' } };
+        o.plugins.tooltip.callbacks = {
+            title: (items) => dayLabel(d.days[items[0].dataIndex], true),
+            label: (item) => ` ${item.dataset.label}: ${fmt(item.parsed.y)}`,
+            afterBody: (items) => split ? '' : `Сеансів: ${fmt(series[0].points[items[0].dataIndex].sessions)}`
+        };
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: d.days.map(x => dayLabel(x, false)),
+                datasets: series.map(s => ({
+                    label: s.label,
+                    data: s.points.map(p => (p.sessions ? p.sold : null)),   // день без сеансів — пропуск, а не нуль
+                    borderColor: s.color, borderWidth: 2.2, tension: 0, spanGaps: false,
+                    pointRadius: showPoints ? 3.2 : 0, pointHoverRadius: 5, pointBackgroundColor: '#fff', pointBorderWidth: 2, pointBorderColor: s.color,
+                    fill: !split,
+                    backgroundColor: (c) => {
+                        const a = c.chart.chartArea; if (!a || split) return 'transparent';
+                        const g = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+                        g.addColorStop(0, 'rgba(13,110,253,0.16)'); g.addColorStop(1, 'rgba(13,110,253,0)');
+                        return g;
+                    },
+                    // незавершений сьогоднішній день — пунктиром
+                    segment: { borderDash: (c) => (partialToday && c.p1DataIndex === last ? [5, 4] : undefined) }
+                }))
+            },
+            options: o
+        });
+    }
+
+    function renderHoursChart(ctx, d) {
+        const order = [...Array(16).keys()].map(i => i + 8).concat([0, 1, 2, 3, 4, 5, 6, 7]);   // кіно-доба: з 08:00 до 07:00
+        let hrs = order.map(h => d.hours[h]);
+        const first = hrs.findIndex(h => h.sold > 0);
+        let lastIdx = hrs.length - 1; while (lastIdx > 0 && hrs[lastIdx].sold === 0) lastIdx--;
+        hrs = hrs.slice(Math.max(0, first), lastIdx + 1);
+        const o = baseOptions();
+        o.plugins.tooltip.callbacks = { title: (i) => `Початок о ${String(hrs[i[0].dataIndex].hour).padStart(2, '0')}:00`, label: (i) => ` Продано: ${fmt(i.parsed.y)}` };
+        chart = new Chart(ctx, {
+            type: 'bar',
+            data: { labels: hrs.map(h => String(h.hour).padStart(2, '0')), datasets: [{ data: hrs.map(h => h.sold), backgroundColor: 'rgba(13,110,253,0.85)', borderRadius: 6, maxBarThickness: 34 }] },
+            options: o
+        });
+    }
+
+    /* ---------- розбивка: фільми / кінотеатри / формати / години ---------- */
+    function tabsFor(d) {
+        const t = [['movies', 'Фільми']];
+        if (d.cinemas.length > 1) t.push(['cinemas', 'Кінотеатри']);
+        t.push(['formats', 'Формати']);
+        if (d.days.length > 1) t.push(['hours', 'Години']);
+        return t;
+    }
+
+    function renderBreakdown(d) {
+        const tabs = tabsFor(d);
+        if (!tabs.some(t => t[0] === state.tab)) state.tab = 'movies';
+        $('tabs').innerHTML = tabs.map(([k, l]) => `<button data-tab="${k}" class="${state.tab === k ? 'active' : ''}">${l}</button>`).join('');
+
+        let rows = [], clickable = false;
+        const colorOf = (id) => PALETTE[Math.max(0, state.cinemas.findIndex(c => c.id === id)) % PALETTE.length];
+        if (state.tab === 'movies') {
+            rows = d.movies.map(m => ({ key: m.movie, label: m.movie, sold: m.sold, share: m.share, hint: `Сеансів: ${m.sessions}` }));
+            clickable = !state.movie;
+        } else if (state.tab === 'cinemas') {
+            rows = d.cinemasBreakdown.map(c => ({ key: c.id, label: c.name, sold: c.sold, share: c.share, color: colorOf(c.id), hint: `Сеансів: ${c.sessions}` }));
+        } else if (state.tab === 'formats') {
+            rows = d.formats.map(f => ({ key: f.key, label: f.label, sold: f.sold, share: f.share, hint: `Сеансів: ${f.sessions}` }));
+        } else {
+            const total = d.totals.sold || 1;
+            rows = d.hours.filter(h => h.sold > 0).map(h => ({ key: h.hour, label: `${String(h.hour).padStart(2, '0')}:00`, sold: h.sold, share: Math.round(h.sold / total * 1000) / 10 }))
+                .sort((a, b) => (a.key < 8 ? a.key + 24 : a.key) - (b.key < 8 ? b.key + 24 : b.key));
+        }
+
+        const LIMIT = 8;
+        const expanded = state.tab !== 'movies' || state.showAllMovies;
+        const shown = expanded ? rows : rows.slice(0, LIMIT);
+        const max = Math.max(1, ...rows.map(r => r.sold));
+        $('bars').innerHTML = shown.map((r, i) => `
+            <div class="bar-row${clickable ? ' clickable' : ''}" data-i="${i}" ${clickable ? 'title="Показати лише цей фільм"' : (r.hint ? `title="${esc(r.hint)}"` : '')}>
+                <div class="bar-top"><span class="bar-label">${esc(r.label)}</span><span class="bar-val"><b>${fmt(r.sold)}</b><i>${fmt(r.share)}%</i></span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:${Math.max(1.5, r.sold / max * 100)}%;${r.color ? `background:${r.color}` : ''}"></div></div>
+            </div>`).join('');
+        $('bars')._rows = shown;
+
+        const more = $('showMore');
+        if (state.tab === 'movies' && rows.length > LIMIT) {
+            more.hidden = false;
+            more.textContent = state.showAllMovies ? 'Згорнути' : `Показати ще ${rows.length - LIMIT}`;
+        } else more.hidden = true;
+    }
+
+    /* ---------- події ---------- */
+    function bind() {
+        $('cinemaBtn').addEventListener('click', () => {
+            const open = $('cinemaPanel').hidden;
+            $('cinemaPanel').hidden = !open;
+            $('cinemaBtn').setAttribute('aria-expanded', String(open));
+        });
+        $('cinemaPanel').addEventListener('change', onPanelChange);
+        $('cinemaPanel').addEventListener('click', (e) => {
+            if (e.target.dataset.act === 'all') { state.cinemas.forEach(c => state.selected.add(c.id)); renderCinemaPanel(); load(); }
+        });
+
+        $('periodChips').addEventListener('click', (e) => {
+            const p = e.target.dataset.p; if (!p) return;
+            if (p === 'custom') { state.period = 'custom'; renderChips(); return; }   // дати вибираються нижче, запит — після вибору
+            state.period = p; applyPeriod(); renderChips(); load();
+        });
+        const onRange = () => {
+            const f = $('fromDate').value, t = $('toDate').value;
+            if (!f || !t) return;
+            state.from = f <= t ? f : t; state.to = f <= t ? t : f;
+            state.period = 'custom'; renderChips(); load();
+        };
+        $('fromDate').addEventListener('change', onRange);
+        $('toDate').addEventListener('change', onRange);
+
+        $('moreBtn').addEventListener('click', () => {
+            const open = $('morePanel').hidden;
+            $('morePanel').hidden = !open;
+            $('moreBtn').setAttribute('aria-expanded', String(open));
+        });
+        $('formatSel').addEventListener('change', (e) => { state.format = e.target.value; load(); });
+        $('ovChk').addEventListener('change', (e) => { state.ov = e.target.checked; load(); });
+        $('activeTags').addEventListener('click', (e) => {
+            if (e.target.dataset.clear === 'movie') { state.movie = ''; load(); }
+        });
+
+        $('chartMode').addEventListener('click', (e) => {
+            if (!e.target.dataset.mode) return;
+            state.chartMode = e.target.dataset.mode; renderChart(state.data);
+        });
+        $('tabs').addEventListener('click', (e) => {
+            if (!e.target.dataset.tab) return;
+            state.tab = e.target.dataset.tab; renderBreakdown(state.data);
+        });
+        $('showMore').addEventListener('click', () => { state.showAllMovies = !state.showAllMovies; renderBreakdown(state.data); });
+        $('bars').addEventListener('click', (e) => {
+            const row = e.target.closest('.bar-row.clickable'); if (!row) return;
+            const r = $('bars')._rows[Number(row.dataset.i)];
+            if (r) { state.movie = r.key; load(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+        });
+    }
+
+    /* ---------- старт ---------- */
+    (async function init() {
+        const fromUrl = readUrl();
+        try {
+            const r = await fetch('/api/cinemas');
+            const j = await r.json();
+            state.cinemas = (j.cinemas || []).filter(c => c.id).map(c => ({ id: c.id, name: c.name, city: c.city || 'Інше' }));
+        } catch (e) { /* нижче покажемо помилку */ }
+        if (!state.cinemas.length) return showEmpty('Не вдалося завантажити список кінотеатрів', 'Оновіть сторінку.');
+
+        const wanted = fromUrl.filter(id => state.cinemas.some(c => c.id === id));
+        (wanted.length ? wanted : state.cinemas.map(c => c.id)).forEach(id => state.selected.add(id));
+
+        FORMATS.forEach(([k, l]) => $('formatSel').insertAdjacentHTML('beforeend', `<option value="${k}">${l}</option>`));
+        if (state.format || state.ov) { $('morePanel').hidden = false; $('moreBtn').setAttribute('aria-expanded', 'true'); }
+        if (state.period !== 'custom') applyPeriod();
+        renderChips(); renderCinemaPanel(); bind();
+        load();
+    })();
+})();
+</script>
+</body>
+</html>
