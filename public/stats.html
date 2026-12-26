@@ -567,16 +567,16 @@
 
     /* ---------- розбивка: фільми / кінотеатри / формати / години ---------- */
     function tabsFor(d) {
-        const t = [['movies', 'Фільми']];
-        if (d.cinemas.length > 1) t.push(['cinemas', 'Кінотеатри']);
-        t.push(['formats', 'Формати']);
+        const t = [];
+        if (d.cinemas.length > 1) t.push(['cinemas', 'Кінотеатри']);   // при кількох кінотеатрах вони першими
+        t.push(['movies', 'Фільми'], ['formats', 'Формати']);
         if (d.days.length > 1) t.push(['hours', 'Години']);
         return t;
     }
 
     function renderBreakdown(d) {
         const tabs = tabsFor(d);
-        if (!tabs.some(t => t[0] === state.tab)) state.tab = 'movies';
+        if (!state.tabChosen || !tabs.some(t => t[0] === state.tab)) { state.tab = tabs[0][0]; state.tabChosen = false; }
         $('tabs').innerHTML = tabs.map(([k, l]) => `<button data-tab="${k}" class="${state.tab === k ? 'active' : ''}">${l}</button>`).join('');
 
         let rows = [], clickable = false;
@@ -661,7 +661,7 @@
         });
         $('tabs').addEventListener('click', (e) => {
             if (!e.target.dataset.tab) return;
-            state.tab = e.target.dataset.tab; renderBreakdown(state.data);
+            state.tab = e.target.dataset.tab; state.tabChosen = true; renderBreakdown(state.data);
         });
         $('showMore').addEventListener('click', () => { state.showAllMovies = !state.showAllMovies; renderBreakdown(state.data); });
         $('bars').addEventListener('click', (e) => {
