@@ -582,15 +582,14 @@
         let rows = [], clickable = false;
         const colorOf = (id) => PALETTE[Math.max(0, state.cinemas.findIndex(c => c.id === id)) % PALETTE.length];
         if (state.tab === 'movies') {
-            rows = d.movies.map(m => ({ key: m.movie, label: m.movie, sold: m.sold, share: m.share, fill: m.fill, hint: `Сеансів: ${m.sessions}` }));
+            rows = d.movies.map(m => ({ key: m.movie, label: m.movie, sold: m.sold, sessions: m.sessions, fill: m.fill }));
             clickable = !state.movie;
         } else if (state.tab === 'cinemas') {
-            rows = d.cinemasBreakdown.map(c => ({ key: c.id, label: c.name, sold: c.sold, share: c.share, fill: c.fill, color: colorOf(c.id), hint: `Сеансів: ${c.sessions}` }));
+            rows = d.cinemasBreakdown.map(c => ({ key: c.id, label: c.name, sold: c.sold, sessions: c.sessions, fill: c.fill, color: colorOf(c.id) }));
         } else if (state.tab === 'formats') {
-            rows = d.formats.map(f => ({ key: f.key, label: f.label, sold: f.sold, share: f.share, fill: f.fill, hint: `Сеансів: ${f.sessions}` }));
+            rows = d.formats.map(f => ({ key: f.key, label: f.label, sold: f.sold, sessions: f.sessions, fill: f.fill }));
         } else {
-            const total = d.totals.sold || 1;
-            rows = d.hours.filter(h => h.sold > 0).map(h => ({ key: h.hour, label: `${String(h.hour).padStart(2, '0')}:00`, sold: h.sold, fill: h.fill, share: Math.round(h.sold / total * 1000) / 10 }))
+            rows = d.hours.filter(h => h.sold > 0).map(h => ({ key: h.hour, label: `${String(h.hour).padStart(2, '0')}:00`, sold: h.sold, fill: h.fill, sessions: h.sessions }))
                 .sort((a, b) => (a.key < 8 ? a.key + 24 : a.key) - (b.key < 8 ? b.key + 24 : b.key));
         }
 
@@ -600,7 +599,7 @@
         const max = Math.max(1, ...rows.map(r => r.sold));
         $('bars').innerHTML = shown.map((r, i) => `
             <div class="bar-row${clickable ? ' clickable' : ''}" data-i="${i}" ${clickable ? 'title="Показати лише цей фільм"' : (r.hint ? `title="${esc(r.hint)}"` : '')}>
-                <div class="bar-top"><span class="bar-label">${esc(r.label)}</span><span class="bar-val"><b>${fmt(r.sold)}</b><i>${fmt(r.share)}%</i>${r.fill != null ? `<em title="Заповненість залів">${fmt(r.fill)}%</em>` : ''}</span></div>
+                <div class="bar-top"><span class="bar-label">${esc(r.label)}</span><span class="bar-val"><b>${fmt(r.sold)}</b><i>${fmt(r.sessions)} ${plural(r.sessions, 'сеанс', 'сеанси', 'сеансів')}</i>${r.fill != null ? `<em title="Заповненість залів">${fmt(r.fill)}%</em>` : ''}</span></div>
                 <div class="bar-track"><div class="bar-fill" style="width:${Math.max(1.5, r.sold / max * 100)}%;${r.color ? `background:${r.color}` : ''}"></div></div>
             </div>`).join('');
         $('bars')._rows = shown;
