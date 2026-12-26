@@ -156,6 +156,19 @@ function createStore(file) {
             };
         },
 
+        // Продані квитки по сеансах за діапазон днів (UTC-дати) для статистики
+        statsRows(fromDay, toDay, cinemaIds) {
+            if (!cinemaIds.length) return [];
+            const marks = cinemaIds.map(() => '?').join(',');
+            return db.prepare(`SELECT cinema, day, start_ms, movie, hall, dimension, sold FROM sessions
+                               WHERE day BETWEEN ? AND ? AND cinema IN (${marks}) AND updated_ms IS NOT NULL AND sold IS NOT NULL`)
+                .all(fromDay, toDay, ...cinemaIds);
+        },
+        coverage() {
+            const r = db.prepare(`SELECT MIN(day) firstDay, MAX(day) lastDay FROM sessions WHERE updated_ms IS NOT NULL`).get();
+            return { firstDay: r.firstDay || null, lastDay: r.lastDay || null };
+        },
+
         getMeta: (key) => q.getMeta.get(key)?.value ?? null,
         setMeta: (key, value) => q.setMeta.run(key, String(value)),
 

@@ -1,0 +1,91 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createStore } = require('../db');
+const { buildStats, cleanTitle, formatOf, addDays } = require('../stats');
+
+const NOW = Date.parse('2026-12-26T12:00:00Z');
+const cinemas = [{ id: '13', city: 'Львів', name: 'Leoland' }, { id: '5', city: 'Львів', name: 'Forum' }];
+
+function seed(rows) {
+    const store = createStore(':memory:');
+    let n = 0;
+    for (const r of rows) {
+        const id = 's' + (n++);
+        const startMs = Date.parse(r.start);
+        store.upsertCatalog(r.cinema, [{ id, movie: r.movie, startMs, nextPoll: null }], r.start.slice(0, 10), r.start.slice(0, 10), startMs - 1000);
+        store.saveCounts(id, { hall: r.hall || 'Зал 1', dimension: r.dim || '2D', duration: 120, sold: r.sold, booked: 0 }, startMs, null, true);
+    }
+    return store;
+}
+const run = (store, o) => buildStats({ store, cinemas, ids: ['13', '5'], nowMs: NOW, ...o });
+
+test('назви: «мовою оригіналу» прибирається, формат визначається за залом', () => {
+    assert.equal(cleanTitle('AVENGERS: DOOMSDAY (МОВОЮ ОРИГІНАЛУ)'), 'AVENGERS: DOOMSDAY');
+    assert.equal(formatOf({ hall: 'IMAX with Laser', dimension: '3D' }), 'imax');
+    assert.equal(formatOf({ hall: 'LUX 2', dimension: '2D' }), 'relux');
+    assert.equal(formatOf({ hall: '4DX' }), '4dx');
+    assert.equal(formatOf({ hall: 'Зал 3', dimension: '3D' }), '3d');
+    assert.equal(formatOf({ hall: 'Зал 3', dimension: '2D' }), '2d');
+});
+
+test('підсумки, графік по днях і розбивки', () => {
+    const store = seed([
+        { cinema: '13', start: '2026-12-20T10:00:00Z', movie: 'ДЮНА', sold: 50, hall: 'LUX 1' },
+        { cinema: '13', start: '2026-12-20T15:00:00Z', movie: 'ДЮНА', sold: 30, hall: 'LUX 1' },
+        { cinema: '5', start: '2026-12-20T15:00:00Z', movie: 'ДЖУМАНДЖІ', sold: 20, hall: 'IMAX', dim: '3D' },
+        { cinema: '13', start: '2026-12-22T15:00:00Z', movie: 'ДЮНА (МОВОЮ ОРИГІНАЛУ)', sold: 10 },
+    ]);
+    const r = run(store, { from: '2026-12-20', to: '2026-12-22' });
+    assert.equal(r.totals.sold, 110);
+    assert.equal(r.totals.sessions, 4);
+    assert.deepEqual(r.byDay.map(d => d.sold), [100, 0, 10]);
+    assert.equal(r.byDay[1].sessions, 0);                                 // день без сеансів — 0 сеансів (клієнт малює пропуск)
+    assert.equal(r.movies[0].movie, 'ДЮНА');                              // «оригінал» зливається з тим самим фільмом
+    assert.equal(r.movies[0].sold, 90);
+    assert.equal(r.movies[0].share, 81.8);
+    assert.deepEqual(r.cinemasBreakdown.map(c => [c.name, c.sold]), [['Leoland', 90], ['Forum', 20]]);
+    assert.deepEqual(r.formats.map(f => [f.key, f.sold]), [['relux', 80], ['imax', 20], ['2d', 10]]);
+    assert.equal(r.hours[12].sold, 50);                                   // година початку за Києвом: 10:00Z = 12:00
+    assert.equal(r.hours[17].sold, 50 + 10);                              // 15:00Z = 17:00
+    assert.equal(r.byDayCinema['13'][0].sold, 80);
+    assert.equal(r.byDayCinema['5'][0].sold, 20);
+});
+
+test('фільтри: кінотеатри, фільм, формат, лише мовою оригіналу', () => {
+    const store = seed([
+        { cinema: '13', start: '2026-12-20T10:00:00Z', movie: 'ДЮНА', sold: 50, hall: 'LUX 1' },
+        { cinema: '5', start: '2026-12-20T15:00:00Z', movie: 'ДЖУМАНДЖІ', sold: 20, hall: 'IMAX' },
+        { cinema: '13', start: '2026-12-21T15:00:00Z', movie: 'ДЮНА (МОВОЮ ОРИГІНАЛУ)', sold: 7 },
+    ]);
+    const base = { from: '2026-12-20', to: '2026-12-21' };
+    assert.equal(run(store, { ...base, ids: ['5'] }).totals.sold, 20);
+    assert.equal(run(store, { ...base, movie: 'ДЮНА' }).totals.sold, 57);
+    assert.equal(run(store, { ...base, format: 'imax' }).totals.sold, 20);
+    assert.equal(run(store, { ...base, ov: true }).totals.sold, 7);
+});
+
+test('порівняння з попереднім періодом не враховує незавершений сьогоднішній день', () => {
+    const rows = [];
+    for (let i = 1; i <= 3; i++) rows.push({ cinema: '13', start: `2026-12-${String(19 + i).padStart(2, '0')}T10:00:00Z`, movie: 'А', sold: 100 });  // 20–22: по 100
+    for (let i = 1; i <= 3; i++) rows.push({ cinema: '13', start: `2026-12-${String(22 + i).padStart(2, '0')}T10:00:00Z`, movie: 'А', sold: 150 }); // 23–25: по 150
+    rows.push({ cinema: '13', start: '2026-12-26T10:00:00Z', movie: 'А', sold: 10 });                                                  // сьогодні — ще триває
+    const store = seed(rows);
+    const r = run(store, { from: '2026-12-23', to: '2026-12-26' });
+    assert.equal(r.totals.sold, 460);
+    assert.deepEqual(r.totals.delta, { pct: 50, days: 3, withoutToday: true });          // 450 проти 300, без сьогодні
+
+    const only = run(store, { from: '2026-12-26', to: '2026-12-26' });
+    assert.equal(only.totals.delta, null);                                              // лише сьогодні — порівнювати нема з чим
+
+    const none = run(store, { from: '2026-12-20', to: '2026-12-22' });
+    assert.equal(none.totals.delta, null);                                              // перед цим періодом даних немає
+});
+
+test('порожня база: нулі й без помилок', () => {
+    const r = run(createStore(':memory:'), { from: '2026-12-20', to: '2026-12-26' });
+    assert.equal(r.totals.sold, 0);
+    assert.equal(r.byDay.length, 7);
+    assert.equal(r.coverage.firstDay, null);
+    assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+});

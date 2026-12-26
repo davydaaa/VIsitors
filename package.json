@@ -13,6 +13,7 @@
   "type": "commonjs",
   "dependencies": {
     "better-sqlite3": "^13.2.0",
+    "chart.js": "^4.6.4",
     "cors": "^2.8.6",
     "express": "^5.2.1"
   },

@@ -3,6 +3,7 @@ const cors = require('cors');
 const path = require('path');
 const { createStore } = require('./db');
 const { createCollector } = require('./collector');
+const { buildStats, FORMAT_KEYS, addDays, toDay } = require('./stats');
 
 const app = express();
 app.use(cors());
@@ -176,6 +177,37 @@ async function ticketsHandler(req, res, params) {
 app.post('/api/tickets', (req, res) => ticketsHandler(req, res, req.body || {}));
 app.get('/api/tickets', (req, res) => ticketsHandler(req, res, req.query));
 
+// Статистика: ?from=РРРР-ММ-ДД&to=РРРР-ММ-ДД&cinemas=13,5&movie=Назва&format=imax&ov=1
+app.get('/api/stats', (req, res) => {
+    try {
+        const q = req.query;
+        const today = toDay(Date.now());
+        let to = isValidDate(q.to) ? q.to : today;
+        let from = isValidDate(q.from) ? q.from : addDays(to, -6);
+        if (from > to) [from, to] = [to, from];
+        if (addDays(from, 366) < to) from = addDays(to, -366);
+
+        const wanted = String(q.cinemas || '').split(',').map(x => x.trim()).filter(Boolean);
+        let ids = [...new Set(wanted)].filter(id => CINEMA_BY_ID[id]);
+        if (!ids.length) ids = ACTIVE_CINEMAS.map(c => c.id);
+
+        res.json(buildStats({
+            store, cinemas: ACTIVE_CINEMAS, from, to, ids,
+            movie: typeof q.movie === 'string' ? q.movie.slice(0, 200) : '',
+            format: FORMAT_KEYS.includes(q.format) ? q.format : '',
+            ov: q.ov === '1' || q.ov === 'true'
+        }));
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Помилка при розрахунку статистики" });
+    }
+});
+
+// Сторінка статистики та бібліотека графіків (береться з node_modules, версія зафіксована в package-lock.json)
+app.get('/stats', (req, res) => res.sendFile(path.join(__dirname, 'public', 'stats.html')));
+app.get('/vendor/chart.umd.js', (req, res) =>
+    res.sendFile(path.join(__dirname, 'node_modules', 'chart.js', 'dist', 'chart.umd.js'), { maxAge: '7d' }));
+
 // Стан збирача: коли востаннє оновлювались дані по кожному кінотеатру, чи були помилки, розмір бази
 app.get('/api/status', (req, res) => res.json(collector.status()));
 
@@ -272,7 +304,7 @@ ACTIVE_CINEMAS.forEach(({ slug }) => {
 const PORT = process.env.PORT || 3000;
 const server = app.listen(PORT, () => {
     console.log(`Сервер працює: http://localhost:${PORT}  (база: ${store.file})`);
-    collector.start();
+    if (process.env.DISABLE_COLLECTOR !== '1') collector.start();   // DISABLE_COLLECTOR=1 — для локальної перевірки без запитів до API
 });
 
 // Render надсилає SIGTERM під час деплою — закриваємо базу охайно

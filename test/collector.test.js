@@ -184,13 +184,13 @@ test('після серії помилок збирач робить паузу,
     assert.equal(c.status().pausedUntil, null);
 });
 
-test('історія старша за 30 днів видаляється', async () => {
-    const { state, store, c } = setup([sess('old', -31 * 24 * 60), sess('new', 30)]);
-    store.upsertCatalog('13', [{ id: 'old', movie: 'Старий', startMs: T0 - 31 * DAY, nextPoll: null }], day(T0 - 31 * DAY), day(T0 - 31 * DAY), T0 - 31 * DAY);
-    store.saveCounts('old', { sold: 3, booked: 0 }, T0 - 31 * DAY, null, true);
+test('історія старша за 90 днів видаляється', async () => {
+    const { state, store, c } = setup([sess('old', -91 * 24 * 60), sess('new', 30)]);
+    store.upsertCatalog('13', [{ id: 'old', movie: 'Старий', startMs: T0 - 91 * DAY, nextPoll: null }], day(T0 - 91 * DAY), day(T0 - 91 * DAY), T0 - 91 * DAY);
+    store.saveCounts('old', { sold: 3, booked: 0 }, T0 - 91 * DAY, null, true);
     state.sessions = [sess('new', 30)];
     await c.tick();
-    assert.equal(store.countForDay('13', day(T0 - 31 * DAY)), 0);
+    assert.equal(store.countForDay('13', day(T0 - 91 * DAY)), 0);
     assert.equal(store.status().totals.snapshots, 1);           // знімок старого сеансу теж видалено (лишився лише новий)
 });
 
