@@ -103,3 +103,18 @@ test('заповненість: продано / місця; сеанси зі �
     assert.equal(r.movies.find(m => m.movie === 'Б').fill, null);
     assert.equal(run(createStore(':memory:'), { from: '2026-12-20', to: '2026-12-20' }).totals.fill, null);
 });
+
+test('фільтр по фільму: повертає список сеансів (новіші першими), без фільтра — null', () => {
+    const store = seed([
+        { cinema: '13', start: '2026-12-20T10:00:00Z', movie: 'А', sold: 50, hall: 'Зал 1', seats: 100 },
+        { cinema: '5', start: '2026-12-21T10:00:00Z', movie: 'А (МОВОЮ ОРИГІНАЛУ)', sold: 10, hall: 'Зал 2', seats: 40 },
+        { cinema: '5', start: '2026-12-21T12:00:00Z', movie: 'Б', sold: 7, hall: 'Зал 2', seats: 40 },
+    ]);
+    const r = run(store, { from: '2026-12-20', to: '2026-12-21', movie: 'А' });
+    assert.equal(r.sessionList.length, 2);
+    assert.equal(r.sessionList[0].cinema, '5');
+    assert.equal(r.sessionList[0].ov, true);
+    assert.equal(r.sessionList[0].fill, 25);
+    assert.equal(r.sessionList[1].seats, 100);
+    assert.equal(run(store, { from: '2026-12-20', to: '2026-12-21' }).sessionList, null);
+});

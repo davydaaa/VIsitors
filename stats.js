@@ -68,6 +68,7 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
     const fillOf = (o) => (o.seats > 0 ? Math.round((o.soldSeated / o.seats) * 1000) / 10 : null);
     const total = blank();
 
+    const sessionList = [];
     for (const r of rows) {
         const cap = r.seats || capOf.get(r.cinema + '|' + r.hall) || 0;
         const add = (m, key) => {
@@ -82,6 +83,13 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
         add(fmt, formatOf(r));
         addTo(hours[kyivHour(r.start_ms)], r, cap);
         addTo(total, r, cap);
+        if (movie) {
+            sessionList.push({
+                startMs: r.start_ms, cinema: r.cinema, cinemaName: nameOf[r.cinema] || r.cinema, hall: r.hall || '',
+                format: formatOf(r), ov: isOriginal(r.movie), sold: r.sold, seats: cap || null,
+                fill: cap > 0 ? Math.round((Math.min(r.sold, cap) / cap) * 1000) / 10 : null
+            });
+        }
     }
     const sold = total.sold, sessions = total.sessions;
 
@@ -116,6 +124,7 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
         byDayCinema: Object.fromEntries(ids.map(id => [id, days.map(d => ({ day: d, ...pub(byDayCinema.get(id).get(d)) }))])),
         movies: list(movies, (k) => ({ movie: k })).slice(0, 60),
         moviesTotal: movies.size,
+        sessionList: movie ? sessionList.sort((a, b) => b.startMs - a.startMs).slice(0, 500) : null,
         cinemasBreakdown: list(cin, (k) => ({ id: k, name: nameOf[k] || k })),
         formats: FORMATS.map(f => ({ key: f.key, label: f.label, sold: fmt.get(f.key)?.sold || 0, sessions: fmt.get(f.key)?.sessions || 0, share: share(fmt.get(f.key)?.sold || 0), fill: fmt.has(f.key) ? fillOf(fmt.get(f.key)) : null }))
             .filter(f => f.sessions > 0).sort((a, b) => b.sold - a.sold),

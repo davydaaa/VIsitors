@@ -129,6 +129,8 @@
         .bar-label { min-width: 0; font-size: 0.95rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
         .bar-val { flex: none; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
         .bar-val b { font-weight: 700; }
+        .bar-label.two { display: block; overflow: visible; font-weight: 600; }
+        .bar-sub { display: block; font-size: 0.8rem; font-weight: 400; color: var(--text-muted); margin-top: 1px; }
         .bar-val em { margin-left: 8px; font-style: normal; font-size: 0.8rem; font-weight: 600; color: #0b7a53; background: #e6f6ee; padding: 1px 7px; border-radius: 99px; }
         .bar-val i { margin-left: 8px; font-style: normal; font-size: 0.8rem; color: var(--text-faint); }
         .bar-track { height: 6px; margin-top: 6px; background: var(--track); border-radius: 99px; overflow: hidden; }
@@ -568,11 +570,19 @@
         });
     }
 
+    const KYIV = { timeZone: 'Europe/Kyiv' };
+    const fmtTime = (ms) => new Intl.DateTimeFormat('uk-UA', { ...KYIV, hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
+    const fmtDay = (ms) => {
+        const p = Object.fromEntries(new Intl.DateTimeFormat('uk-UA', { ...KYIV, weekday: 'short', day: '2-digit', month: '2-digit' }).formatToParts(ms).map(x => [x.type, x.value]));
+        return `${p.weekday}, ${p.day}.${p.month}`;
+    };
+
     /* ---------- розбивка: фільми / кінотеатри / формати / години ---------- */
     function tabsFor(d) {
         const t = [];
         if (d.cinemas.length > 1) t.push(['cinemas', 'Кінотеатри']);   // при кількох кінотеатрах вони першими
-        t.push(['movies', 'Фільми'], ['formats', 'Формати']);
+        // коли вибрано один фільм, замість списку фільмів показуємо його сеанси
+        t.push(d.sessionList ? ['sessions', 'Сеанси'] : ['movies', 'Фільми'], ['formats', 'Формати']);
         if (d.days.length > 1) t.push(['hours', 'Години']);
         return t;
     }
@@ -584,7 +594,13 @@
 
         let rows = [], clickable = false;
         const colorOf = (id) => PALETTE[Math.max(0, state.cinemas.findIndex(c => c.id === id)) % PALETTE.length];
-        if (state.tab === 'movies') {
+        if (state.tab === 'sessions') {
+            rows = d.sessionList.map(x => ({
+                label: fmtDay(x.startMs) + ' · ' + fmtTime(x.startMs),
+                sub: [x.cinemaName, x.hall, x.format !== '2d' ? x.format.toUpperCase() : '', x.ov ? 'мовою оригіналу' : ''].filter(Boolean).join(' · '),
+                sold: x.sold, seats: x.seats, fill: x.fill, color: colorOf(x.cinema)
+            }));
+        } else if (state.tab === 'movies') {
             rows = d.movies.map(m => ({ key: m.movie, label: m.movie, sold: m.sold, sessions: m.sessions, fill: m.fill }));
             clickable = !state.movie;
         } else if (state.tab === 'cinemas') {
@@ -597,10 +613,16 @@
         }
 
         const LIMIT = 8;
-        const expanded = state.tab !== 'movies' || state.showAllMovies;
-        const shown = expanded ? rows : rows.slice(0, LIMIT);
+        const listTab = state.tab === 'movies' || state.tab === 'sessions';
+        const LIM = state.tab === 'sessions' ? 15 : LIMIT;
+        const expanded = !listTab || state.showAllMovies;
+        const shown = expanded ? rows : rows.slice(0, LIM);
         const max = Math.max(1, ...rows.map(r => r.sold));
-        $('bars').innerHTML = shown.map((r, i) => `
+        $('bars').innerHTML = shown.map((r, i) => r.seats !== undefined ? `
+            <div class="bar-row" data-i="${i}">
+                <div class="bar-top"><span class="bar-label two">${esc(r.label)}<small class="bar-sub">${esc(r.sub)}</small></span><span class="bar-val"><b>${fmt(r.sold)}</b>${r.seats ? `<i>з ${fmt(r.seats)}</i>` : ''}${r.fill != null ? `<em title="Заповненість залу">${fmt(r.fill)}%</em>` : ''}</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:${Math.max(1.5, r.fill != null ? r.fill : r.sold / max * 100)}%;${r.color ? `background:${r.color}` : ''}"></div></div>
+            </div>` : `
             <div class="bar-row${clickable ? ' clickable' : ''}" data-i="${i}" ${clickable ? 'title="Показати лише цей фільм"' : (r.hint ? `title="${esc(r.hint)}"` : '')}>
                 <div class="bar-top"><span class="bar-label">${esc(r.label)}</span><span class="bar-val"><b>${fmt(r.sold)}</b><i>${fmt(r.sessions)} ${plural(r.sessions, 'сеанс', 'сеанси', 'сеансів')}</i>${r.fill != null ? `<em title="Заповненість залів">${fmt(r.fill)}%</em>` : ''}</span></div>
                 <div class="bar-track"><div class="bar-fill" style="width:${Math.max(1.5, r.sold / max * 100)}%;${r.color ? `background:${r.color}` : ''}"></div></div>
@@ -608,9 +630,9 @@
         $('bars')._rows = shown;
 
         const more = $('showMore');
-        if (state.tab === 'movies' && rows.length > LIMIT) {
+        if (listTab && rows.length > LIM) {
             more.hidden = false;
-            more.textContent = state.showAllMovies ? 'Згорнути' : `Показати ще ${rows.length - LIMIT}`;
+            more.textContent = state.showAllMovies ? 'Згорнути' : `Показати ще ${rows.length - LIM}`;
         } else more.hidden = true;
     }
 
