@@ -147,6 +147,25 @@ function createCollector({ store, api, cinemas, clock = () => Date.now(), log = 
         return true;
     }
 
+    // ---- місткість залів: по одному запиту на зал, поки вона невідома (для заповненості) ----
+    const seatsTried = new Map();
+    async function backfillSeats() {
+        for (const h of store.hallsMissingSeats()) {
+            const key = h.cinema + '|' + h.hall;
+            if (clock() - (seatsTried.get(key) || 0) < 6 * HOUR) continue;
+            if (clock() < pausedUntil || !inCollectWindow(clock(), cfg)) return;
+            seatsTried.set(key, clock());
+            await gate(cfg.BG_GAP_MS);
+            try {
+                const data = await api.fetchSession(h.id);
+                netOk();
+                if (data && data.seats > 0) store.setSeats(h.id, data.seats);
+            } catch (e) {
+                netFail(e, `місця ${h.id.slice(-8)}`);
+            }
+        }
+    }
+
     // ---- фоновий цикл ----
     async function tick() {
         if (busy) return;
@@ -170,6 +189,7 @@ function createCollector({ store, api, cinemas, clock = () => Date.now(), log = 
                 if (clock() > row.start_ms + cfg.GIVE_UP_AFTER_MS) { store.finish(row.id); continue; }
                 await pollSession(row, cfg.BG_GAP_MS);
             }
+            await backfillSeats();
         } catch (e) {
             log.error('[збирач] збій циклу:', e);
         } finally {

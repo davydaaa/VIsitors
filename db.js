@@ -171,6 +171,14 @@ function createStore(file) {
         },
         // Місткість залів: найбільша кількість місць, яку бачили для пари «кінотеатр + зал».
         // Потрібна, щоб порахувати заповненість і для сеансів, зібраних до появи колонки seats.
+        // По одному (найсвіжішому) сеансу для кожного залу, місткість якого ще невідома
+        hallsMissingSeats() {
+            return db.prepare(`SELECT s.id, s.cinema, s.hall FROM sessions s
+                               JOIN (SELECT cinema, hall, MAX(start_ms) m FROM sessions WHERE hall IS NOT NULL GROUP BY cinema, hall) l
+                                 ON l.cinema = s.cinema AND l.hall = s.hall AND l.m = s.start_ms
+                               WHERE NOT EXISTS (SELECT 1 FROM sessions x WHERE x.cinema = s.cinema AND x.hall = s.hall AND x.seats IS NOT NULL)`).all();
+        },
+        setSeats: (id, seats) => db.prepare(`UPDATE sessions SET seats = ? WHERE id = ?`).run(seats, id),
         hallCapacity() {
             const m = new Map();
             for (const r of db.prepare(`SELECT cinema, hall, MAX(seats) seats FROM sessions

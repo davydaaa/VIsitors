@@ -43,7 +43,7 @@ function setup(sessions, opts = {}) {
             state.calls.session++;
             if (state.fail) throw new Error('HTTP Error: 500');
             const s = state.sessions.find(x => x.id === id);
-            return { hall: s.hall || 'Зал 1', dimension: '2D', duration: 120, sold: state.sold[id] ?? 5, booked: 1 };
+            return { hall: s.hall || 'Зал 1', dimension: '2D', duration: 120, seats: 80, sold: state.sold[id] ?? 5, booked: 1 };
         }
     };
     const store = createStore(':memory:');
@@ -201,4 +201,18 @@ test('isFresh: минулі сеанси не «актуальні» (режим
     const r = await c.getReport('13', day(T0));
     const fresh = Object.fromEntries(r.chronological.map(s => [s.id, s.isFresh]));
     assert.deepEqual(fresh, { ranok: false, щойно: true, давно: false, скоро: true, ввечері: true });
+});
+
+test('місткість залу: для старих сеансів без seats добирається одним запитом на зал', async () => {
+    const { store, state, c } = setup([sess('x', 30)]);
+    // «старий» фінальний сеанс без місць (як у базі до оновлення) — збирач його вже не опитує
+    store.upsertCatalog('13', [{ id: 'old1', movie: 'А', startMs: T0 - 5 * HOUR, nextPoll: null }], day(T0), day(T0), T0 - 6 * HOUR);
+    store.saveCounts('old1', { hall: 'Зал 1', sold: 9, booked: 0 }, T0 - 4 * HOUR, null, true);
+    state.sessions.push(sess('old1', -300, { hall: 'Зал 1' }));
+    assert.equal(store.hallCapacity().size, 0);
+    await c.tick();
+    assert.equal(store.hallCapacity().get('13|Зал 1'), 80);
+    const before = state.calls.session;
+    await c.tick();
+    assert.equal(state.calls.session, before);                      // зал уже відомий — зайвих запитів нема
 });
