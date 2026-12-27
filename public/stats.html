@@ -240,10 +240,12 @@
     const nf = new Intl.NumberFormat('uk-UA');
     const fmt = (n) => nf.format(Math.round(n * 10) / 10);
     const PALETTE = ['#0d6efd', '#20c997', '#fd7e14', '#6f42c1', '#d63384', '#198754', '#0dcaf0', '#e0a800', '#6c757d', '#795548', '#111827', '#9acd32'];
-    const PERIODS = [['today', 'Сьогодні'], ['yesterday', 'Вчора'], ['7', '7 днів'], ['30', '30 днів'], ['90', '90 днів'], ['custom', 'Свій']];
+    const PERIODS = [['today', 'Сьогодні'], ['yesterday', 'Вчора'], ['7', '7 днів'], ['30', '30 днів'], ['week', 'Прокатний тиждень'], ['custom', 'Свій']];
     const FORMATS = [['2d', '2D'], ['3d', '3D'], ['imax', 'IMAX'], ['4dx', '4DX'], ['relux', "RE'LUX"]];
 
     // «Сьогодні» — UTC-дата, так само як день сеансу в базі
+    // прокатний тиждень: четвер — середа
+    const rentalStart = (d) => { const dow = new Date(d + 'T00:00:00Z').getUTCDay(); return addDays(d, -((dow - 4 + 7) % 7)); };
     const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
     const TODAY = new Date().toISOString().slice(0, 10);
     const ddmm = (d) => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4);
@@ -252,7 +254,7 @@
     const state = {
         cinemas: [],            // [{ id, name, city }] — усі доступні
         selected: new Set(),
-        period: '7', from: addDays(TODAY, -6), to: TODAY,
+        period: '7', from: addDays(TODAY, -6), to: TODAY, weekStart: '',
         movie: '', format: '', ov: false,
         tab: 'movies', chartMode: 'total', metric: 'sold', shifted: false, showAllMovies: false,
         data: null
@@ -264,7 +266,8 @@
     function readUrl() {
         const q = new URLSearchParams(location.search);
         const p = q.get('p');
-        if (PERIODS.some(x => x[0] === p)) state.period = p;
+        if (PERIODS.some(x => x[0] === p) || p === '90') state.period = p;   // 90 лишився лише для старих посилань
+        if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('ws') || '')) state.weekStart = rentalStart(q.get('ws'));
         if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '') && /^\d{4}-\d{2}-\d{2}$/.test(q.get('to') || '')) {
             state.from = q.get('from'); state.to = q.get('to'); state.period = 'custom';
         }
@@ -276,7 +279,7 @@
     function writeUrl() {
         const q = new URLSearchParams();
         if (state.selected.size && state.selected.size < state.cinemas.length) q.set('c', [...state.selected].join(','));
-        if (state.period === 'custom') { q.set('from', state.from); q.set('to', state.to); } else if (state.period !== '7') q.set('p', state.period);
+        if (state.period === 'custom') { q.set('from', state.from); q.set('to', state.to); } else if (state.period !== '7') { q.set('p', state.period); if (state.period === 'week' && state.weekStart !== rentalStart(TODAY)) q.set('ws', state.weekStart); }
         if (state.movie) q.set('movie', state.movie);
         if (state.format) q.set('f', state.format);
         if (state.ov) q.set('ov', '1');
@@ -286,6 +289,12 @@
 
     function applyPeriod() {
         if (state.period === 'custom') return;
+        if (state.period === 'week') {
+            if (!state.weekStart || state.weekStart > TODAY) state.weekStart = rentalStart(TODAY);
+            state.from = state.weekStart;
+            state.to = addDays(state.weekStart, 6) > TODAY ? TODAY : addDays(state.weekStart, 6);   // поточний тиждень — до сьогодні
+            return;
+        }
         const n = { today: 0, yesterday: 0, '7': 6, '30': 29, '90': 89 }[state.period];
         state.to = state.period === 'yesterday' ? addDays(TODAY, -1) : TODAY;
         state.from = addDays(state.to, -n);
@@ -359,6 +368,12 @@
     }
     // Зсув на довжину поточного періоду; не виходимо за сьогодні
     function shiftPeriod(dir) {
+        if (state.period === 'week' && !state.shifted) {   // стрілки перемикають прокатні тижні
+            const ws = addDays(state.weekStart, dir * 7);
+            if (ws > TODAY) return;
+            state.weekStart = ws; applyPeriod(); renderChips(); load();
+            return;
+        }
         const n = Math.round((Date.parse(state.to) - Date.parse(state.from)) / 86400000) + 1;
         let from = addDays(state.from, dir * n), to = addDays(state.to, dir * n);
         if (to > TODAY) { to = TODAY; from = addDays(TODAY, -(n - 1)); }
@@ -403,6 +418,7 @@
         if (state.movie) q.set('movie', state.movie);
         if (state.format) q.set('format', state.format);
         if (state.ov) q.set('ov', '1');
+        if (state.period === 'week' && !state.shifted) q.set('cmp', addDays(state.weekStart, -7));   // порівнюємо з тими самими днями минулого прокатного тижня
         try {
             const r = await fetch('/api/stats?' + q);
             const d = await r.json();
@@ -671,7 +687,9 @@
             const p = e.target.dataset.p; if (!p) return;
             state.shifted = false;
             if (p === 'custom') { state.period = 'custom'; renderChips(); return; }   // дати вибираються нижче, запит — після вибору
-            state.period = p; applyPeriod(); renderChips(); load();
+            state.period = p;
+            if (p === 'week') state.weekStart = rentalStart(TODAY);   // при виборі — поточний прокатний тиждень
+            applyPeriod(); renderChips(); load();
         });
         const onRange = () => {
             const f = $('fromDate').value, t = $('toDate').value;

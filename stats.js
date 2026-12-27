@@ -48,7 +48,7 @@ function makeFilter({ movie, format, ov }) {
 }
 
 // cinemas: [{ id, city, name }], store: див. db.js
-function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov = false, nowMs = Date.now() }) {
+function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov = false, cmp = '', nowMs = Date.now() }) {
     const pass = makeFilter({ movie, format, ov });
     const nameOf = Object.fromEntries(cinemas.map(c => [c.id, c.name]));
     const days = enumerateDays(from, to);
@@ -107,7 +107,9 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
         const basisDays = enumerateDays(from, basisTo);
         const cur = basisDays.reduce((s, d) => s + byDay.get(d).sold, 0);
         const m = basisDays.length;
-        const prevRows = store.statsRows(addDays(from, -m), addDays(from, -1), ids).filter(pass);
+        // cmp — початок періоду для порівняння (для прокатного тижня: той самий тиждень раніше); інакше — попередній період такої ж довжини
+        const pFrom = cmp || addDays(from, -m);
+        const prevRows = store.statsRows(pFrom, addDays(pFrom, m - 1), ids).filter(pass);
         const prev = prevRows.reduce((s, r) => s + r.sold, 0);
         if (prevRows.length > 0 && prev > 0) {
             delta = { pct: Math.round(((cur - prev) / prev) * 1000) / 10, days: m, withoutToday: to >= today };

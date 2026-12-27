@@ -196,7 +196,8 @@ app.get('/api/stats', (req, res) => {
             store, cinemas: ACTIVE_CINEMAS, from, to, ids,
             movie: typeof q.movie === 'string' ? q.movie.slice(0, 200) : '',
             format: FORMAT_KEYS.includes(q.format) ? q.format : '',
-            ov: q.ov === '1' || q.ov === 'true'
+            ov: q.ov === '1' || q.ov === 'true',
+            cmp: isValidDate(q.cmp) && q.cmp < from ? q.cmp : ''
         }));
     } catch (error) {
         console.error(error);

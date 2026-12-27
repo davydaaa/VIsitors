@@ -118,3 +118,14 @@ test('фільтр по фільму: повертає список сеансі
     assert.equal(r.sessionList[1].fill, 25);
     assert.equal(run(store, { from: '2026-12-20', to: '2026-12-21' }).sessionList, null);
 });
+
+test('cmp: порівняння з вказаним періодом (прокатний тиждень до попереднього тижня)', () => {
+    const store = seed([
+        { cinema: '13', start: '2026-12-10T10:00:00Z', movie: 'А', sold: 100, hall: 'Зал 1', seats: 200 },   // чт минулого тижня
+        { cinema: '13', start: '2026-12-13T10:00:00Z', movie: 'А', sold: 900, hall: 'Зал 1', seats: 200 },   // нд (не береться)
+        { cinema: '13', start: '2026-12-17T10:00:00Z', movie: 'А', sold: 150, hall: 'Зал 1', seats: 200 },   // чт цього тижня
+    ]);
+    const now = Date.parse('2026-12-18T12:00:00Z');
+    const r = buildStats({ store, cinemas: [{ id: '13', name: 'X', city: 'Y' }], from: '2026-12-17', to: '2026-12-18', ids: ['13'], cmp: '2026-12-10', nowMs: now });
+    assert.equal(r.totals.delta.pct, 50);                                                                      // 150 проти 100 (чт минулого тижня)
+});
