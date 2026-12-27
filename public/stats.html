@@ -559,9 +559,9 @@
         const o = baseOptions();
         if (fillMode) { o.scales.y.max = 100; o.scales.y.ticks.callback = (v) => v + '%'; }
         o.plugins.tooltip.callbacks = {
-            title: (i) => `Початок о ${String(hrs[i[0].dataIndex].hour).padStart(2, '0')}:00`,
+            title: (i) => { const h = hrs[i[0].dataIndex].hour, p2 = (n) => String(n % 24).padStart(2, '0'); return `Початок ${p2(h)}:00–${p2(h + 1)}:00`; },
             label: (i) => fillMode ? ` Заповненість: ${fmt(i.parsed.y)}%` : ` Продано: ${fmt(i.parsed.y)}`,
-            afterBody: (i) => (fillMode ? `Продано: ${fmt(hrs[i[0].dataIndex].sold)}` : '')
+            afterBody: (i) => { const h = hrs[i[0].dataIndex]; return (fillMode ? `Продано: ${fmt(h.sold)}\n` : '') + `Сеансів: ${fmt(h.sessions)}`; }
         };
         const pts = hrs.map(h => (fillMode ? h.fill : h.sold));
         chart = new Chart(ctx, {
