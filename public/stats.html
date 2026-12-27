@@ -563,9 +563,24 @@
             label: (i) => fillMode ? ` Заповненість: ${fmt(i.parsed.y)}%` : ` Продано: ${fmt(i.parsed.y)}`,
             afterBody: (i) => (fillMode ? `Продано: ${fmt(hrs[i[0].dataIndex].sold)}` : '')
         };
+        const pts = hrs.map(h => (fillMode ? h.fill : h.sold));
         chart = new Chart(ctx, {
-            type: 'bar',
-            data: { labels: hrs.map(h => String(h.hour).padStart(2, '0')), datasets: [{ data: hrs.map(h => (fillMode ? h.fill : h.sold)), backgroundColor: 'rgba(13,110,253,0.85)', borderRadius: 6, maxBarThickness: 34 }] },
+            type: 'line',
+            data: {
+                labels: hrs.map(h => String(h.hour).padStart(2, '0')),
+                datasets: [{
+                    data: pts,
+                    borderColor: PALETTE[0], borderWidth: 2.2, tension: 0, spanGaps: true,
+                    pointRadius: 3.2, pointHoverRadius: 5, pointBackgroundColor: '#fff', pointBorderWidth: 2, pointBorderColor: PALETTE[0],
+                    fill: true,
+                    backgroundColor: (c) => {
+                        const a = c.chart.chartArea; if (!a) return 'transparent';
+                        const g = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+                        g.addColorStop(0, 'rgba(13,110,253,0.16)'); g.addColorStop(1, 'rgba(13,110,253,0)');
+                        return g;
+                    }
+                }]
+            },
             options: o
         });
     }
