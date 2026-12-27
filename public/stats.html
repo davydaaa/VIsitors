@@ -710,7 +710,11 @@
         });
         $('cinemaPanel').addEventListener('change', onPanelChange);
         $('cinemaPanel').addEventListener('click', (e) => {
-            if (e.target.dataset.act === 'all') { state.cinemas.forEach(c => state.selected.add(c.id)); renderCinemaPanel(); load(); }
+            if (e.target.dataset.act === 'all') {
+                const allOn = state.cinemas.every(c => state.selected.has(c.id));
+                if (allOn) state.selected.clear(); else state.cinemas.forEach(c => state.selected.add(c.id));   // повторний тап знімає всі
+                renderCinemaPanel(); load();
+            }
         });
 
         $('periodChips').addEventListener('click', (e) => {
