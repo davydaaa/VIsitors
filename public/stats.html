@@ -294,6 +294,7 @@
     /* ---------- фільтри: кінотеатри ---------- */
     function cinemaLabel() {
         const n = state.selected.size, all = state.cinemas.length;
+        if (n === 0) return 'Оберіть кінотеатр';
         if (n === all) return `Усі кінотеатри (${all})`;
         if (n === 1) { const c = state.cinemas.find(c => state.selected.has(c.id)); return c.name; }
         const cities = new Set(state.cinemas.filter(c => state.selected.has(c.id)).map(c => c.city));
@@ -336,7 +337,6 @@
         } else if (t.value) {
             t.checked ? state.selected.add(t.value) : state.selected.delete(t.value);
         }
-        if (state.selected.size === 0) state.selected.add(state.cinemas[0].id);   // має лишатись хоча б один
         renderCinemaPanel();
         load();
     }
@@ -394,6 +394,10 @@
         const seq = ++reqSeq;
         writeUrl();
         renderMore();
+        if (state.selected.size === 0) {   // жодного кінотеатру — запит не робимо
+            $('root').classList.remove('loading');
+            return showEmpty('Кінотеатр не вибрано', 'Позначте хоча б один кінотеатр у списку вище.');
+        }
         $('root').classList.add('loading');
         const q = new URLSearchParams({ from: state.from, to: state.to, cinemas: [...state.selected].join(',') });
         if (state.movie) q.set('movie', state.movie);
