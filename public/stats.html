@@ -550,6 +550,7 @@
         if (fillMode) { o.scales.y.suggestedMax = 100; o.scales.y.max = 100; o.scales.y.ticks.callback = (v) => v + '%'; }
         o.plugins.legend = { display: false };   // вибір кінотеатрів — чіпи під графіком
         if (split && state.focus.length) o.plugins.tooltip.filter = (item) => state.focus.includes(item.dataset.cinemaId);
+        o.plugins.tooltip.itemSort = (a, b) => b.parsed.y - a.parsed.y;   // від найбільшого до найменшого
         o.plugins.tooltip.callbacks = {
             title: (items) => dayLabel(d.days[items[0].dataIndex], true),
             label: (item) => ` ${item.dataset.label}: ${fmt(item.parsed.y)}${fillMode ? '%' : ''}`,
