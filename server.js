@@ -14,7 +14,7 @@ const API_CATALOG_URL = "https://api-mobile.planetakino.ua/graphql/movieCatalogQ
 const API_SESSION_URL = "https://api-mobile.planetakino.ua/graphql/sessionById";
 // ВСІ кінотеатри Планети Кіно (список з planetakino.ua/cinemas).
 // id   — число з gid://cinema/<id>. Якщо id: null — кінотеатр показується в списку, але недоступний,
-//        поки ви не впишете код (знайти його можна через /api/discover, див. нижче).
+//        поки ви не впишете код.
 // slug — адреса сторінки (наприклад /forum).
 // Dream Yellow і City Center Котовський мають зали "Зал 1-5" (коди 9 і 15, ще не зіставлені), Суми зараз закриті.
 const CINEMAS = [
@@ -83,7 +83,6 @@ query sessionById($id: ID!) {
   sessionById(id: $id) { cinemaHall { name, rows { seats { state } } } }
 }`;
 
-const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function fetchGraphQL(url, query, variables) {
     const response = await fetch(url, {
@@ -212,89 +211,6 @@ app.get('/vendor/chart.umd.js', (req, res) =>
 
 // Стан збирача: коли востаннє оновлювались дані по кожному кінотеатру, чи були помилки, розмір бази
 app.get('/api/status', (req, res) => res.json(collector.status()));
-
-// Допоміжний інструмент для пошуку кодів кінотеатрів.
-// Відкрийте /api/discover у браузері (до 2-3 хвилин), скопіюйте весь JSON і надішліть розробнику.
-// Для кожного коду 1..60, що має сеанси, показує: зали (з вибірки сеансів за весь тиждень),
-// кількість сеансів і перші сеанси завтрашнього дня (час + фільм) — за ними код зіставляється
-// з розкладом на planetakino.ua. Також пробує прочитати схему API (introspection),
-// щоб знайти поле з назвою кінотеатру. Результат кешується на годину.
-let discoverCache = null;
-app.get('/api/discover', async (req, res) => {
-    try {
-        if (discoverCache && Date.now() - discoverCache.at < 3600 * 1000) return res.json(discoverCache.data);
-
-        const kyivDate = (d) => d.toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' });
-        const fromD = kyivDate(new Date());
-        const toD = kyivDate(new Date(Date.now() + 7 * 86400000));
-        const tomorrow = kyivDate(new Date(Date.now() + 86400000));
-        const hhmm = (iso) => new Date(iso).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' });
-
-        // 1) схема API: які поля є в типах, де може бути назва кінотеатру
-        let schema;
-        try {
-            const r = await fetchGraphQL(API_CATALOG_URL,
-                `{ queryFields: __schema { queryType { fields { name } } }
-                   hall: __type(name: "CinemaHall") { fields { name } }
-                   session: __type(name: "Session") { fields { name } }
-                   cinema: __type(name: "Cinema") { fields { name } } }`, {});
-            const names = (t) => (t?.fields || []).map(f => f.name);
-            schema = r.errors ? { error: r.errors.map(e => e.message).slice(0, 3) } : {
-                queryFields: names(r.data?.queryFields?.queryType ? { fields: r.data.queryFields.queryType.fields } : null),
-                CinemaHall: names(r.data?.hall), Session: names(r.data?.session), Cinema: names(r.data?.cinema)
-            };
-        } catch (e) { schema = { error: String(e.message || e) }; }
-
-        // 2) перебір кодів
-        const found = [];
-        for (let code = 1; code <= 60; code++) {
-            try {
-                const r = await fetchGraphQL(API_CATALOG_URL, scheduleQuery, {
-                    cinemaId: toCinemaGid(code),
-                    offlineStartAtOrAfter: `${fromD}T00:00:00.000Z`,
-                    offlineStartAtOrBefore: `${toD}T23:59:59.000Z`
-                });
-                const sessions = [];
-                (r.data?.fullMovies?.nodes || []).forEach(m =>
-                    (m.offlineRental?.sessions || []).forEach(x =>
-                        sessions.push({ id: x.id, movie: m.name, start: x.startSessionAt })));
-                if (!sessions.length) continue;
-                sessions.sort((x, y) => x.start.localeCompare(y.start));
-
-                // зали: рівномірна вибірка до 40 сеансів за весь тиждень
-                const step = Math.max(1, Math.floor(sessions.length / 40));
-                const halls = new Set();
-                for (let i = 0; i < sessions.length && halls.size < 30; i += step) {
-                    try {
-                        const sr = await fetchSessionData(sessions[i].id);
-                        const n = sr.data?.sessionById?.cinemaHall?.name;
-                        if (n) halls.add(n);
-                    } catch (e) {}
-                    await delay(120);
-                }
-
-                const tmr = sessions
-                    .filter(x => kyivDate(new Date(x.start)) === tomorrow)
-                    .slice(0, 8)
-                    .map(x => `${hhmm(x.start)} ${x.movie}`);
-                const known = CINEMA_BY_ID[String(code)];
-                found.push({
-                    code: String(code),
-                    sessionsPerWeek: sessions.length,
-                    halls: [...halls].sort((a, b) => a.localeCompare(b, 'uk', { numeric: true })),
-                    tomorrowFirstSessions: tmr,
-                    alreadyConfigured: known ? `${known.city} — ${known.name}` : null
-                });
-            } catch (e) {}
-            await delay(150);
-        }
-        discoverCache = { at: Date.now(), data: { checked: "1..60", date: fromD, schema, found } };
-        res.json(discoverCache.data);
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: "Помилка пошуку кодів" });
-    }
-});
 
 // Окремі адреси для кожного кінотеатру: /relux, /forum, /king-cross
 ACTIVE_CINEMAS.forEach(({ slug }) => {
