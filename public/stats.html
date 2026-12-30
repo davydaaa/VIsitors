@@ -321,6 +321,13 @@
         return `${n} ${plural(n, 'кінотеатр', 'кінотеатри', 'кінотеатрів')}` + (inCity ? ` · ${inCity}` : '');
     }
 
+    function pageTitle() {
+        const n = state.selected.size;
+        if (n === 0) return 'Статистика · Планета Кіно';
+        if (n === 1 || n === state.cinemas.length) return `Статистика · ${n === 1 ? cinemaLabel() : 'Усі кінотеатри'}`;
+        return `Статистика · ${n} ${plural(n, 'кінотеатр', 'кінотеатри', 'кінотеатрів')}`;
+    }
+
     function renderCinemaPanel() {
         const byCity = new Map();
         state.cinemas.forEach(c => { if (!byCity.has(c.city)) byCity.set(c.city, []); byCity.get(c.city).push(c); });
@@ -347,6 +354,7 @@
             });
         }
         $('cinemaBtnText').textContent = cinemaLabel();
+        document.title = pageTitle();
     }
 
     function onPanelChange(e) {
