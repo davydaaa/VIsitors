@@ -533,6 +533,9 @@
         };
     }
 
+    // Кінотеатри, у яких за період і з вибраними фільтрами справді були сеанси (RE'LUX чи IMAX є не всюди)
+    const activeCinemas = (d) => d.cinemas.filter(id => d.byDayCinema[id].some(p => p.sessions));
+
     function renderChart(d) {
         if (chart) { chart.destroy(); chart = null; }
         Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
@@ -544,20 +547,22 @@
         $('chartMetric').hidden = !hasFill;
         [...$('chartMetric').children].forEach(b => b.classList.toggle('active', b.dataset.metric === (fillMode ? 'fill' : 'sold')));
         const val = (p) => (fillMode ? p.fill : p.sold);
-        const split = !oneDay && state.chartMode === 'split' && d.cinemas.length > 1;
-        $('chartMode').hidden = oneDay || d.cinemas.length < 2;
+        const shown = activeCinemas(d);
+        const split = !oneDay && state.chartMode === 'split' && shown.length > 1;
+        $('chartMode').hidden = oneDay || shown.length < 2;
         [...$('chartMode').children].forEach(b => b.classList.toggle('active', b.dataset.mode === state.chartMode));
         const what = fillMode ? 'Заповненість' : 'Продано';
         $('chartTitle').textContent = oneDay ? `${what} за годинами початку сеансів` : `${what} по днях`;
 
         $('chartWrap').classList.toggle('tall', split);
-        state.focus = split ? state.focus.filter(id => d.cinemas.includes(id)) : [];
-        renderCinemaChips(d, split);
+        state.focus = split ? state.focus.filter(id => shown.includes(id)) : [];
+        if (state.focus.length >= shown.length) state.focus = [];   // обрано всі — те саме, що «Усі»
+        renderCinemaChips(shown, split);
         if (oneDay) return renderHoursChart(ctx, d, fillMode);
 
         const colorOf = (id) => PALETTE[Math.max(0, state.cinemas.findIndex(c => c.id === id)) % PALETTE.length];
         const series = split
-            ? d.cinemas.map(id => ({ id, label: state.cinemas.find(c => c.id === id)?.name || id, color: colorOf(id), points: d.byDayCinema[id] }))
+            ? shown.map(id => ({ id, label: state.cinemas.find(c => c.id === id)?.name || id, color: colorOf(id), points: d.byDayCinema[id] }))
             : [{ label: what, color: PALETTE[0], points: d.byDay }];
         const last = d.days.length - 1;
         const partialToday = d.coverage.includesToday && d.days[last] === d.today;
@@ -607,12 +612,12 @@
         });
     }
 
-    function renderCinemaChips(d, split) {
+    function renderCinemaChips(ids, split) {
         const box = $('cinemaChips');
         box.hidden = !split;
         if (!split) { box.innerHTML = ''; return; }
         const colorOf = (id) => PALETTE[Math.max(0, state.cinemas.findIndex(c => c.id === id)) % PALETTE.length];
-        box.innerHTML = `<button data-id="" class="${state.focus.length ? '' : 'on'}">Усі</button>` + d.cinemas.map(id => {
+        box.innerHTML = `<button data-id="" class="${state.focus.length ? '' : 'on'}">Усі</button>` + ids.map(id => {
             const name = state.cinemas.find(c => c.id === id)?.name || id;
             return `<button data-id="${esc(id)}" class="${state.focus.includes(id) ? 'on' : ''}"><i class="dot" style="background:${colorOf(id)}"></i>${esc(name)}</button>`;
         }).join('');
@@ -786,7 +791,6 @@
             const id = b.dataset.id;
             if (!id) state.focus = [];                                              // «Усі»
             else state.focus = state.focus.includes(id) ? state.focus.filter(x => x !== id) : [...state.focus, id];
-            if (state.focus.length >= state.data.cinemas.length) state.focus = [];   // обрано всі — те саме, що «Усі»
             renderChart(state.data);
         });
         $('chartMode').addEventListener('click', (e) => {
