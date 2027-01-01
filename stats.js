@@ -32,6 +32,8 @@ const DAY_MS = 86400000;
 const toDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const dayMs = (day) => Date.parse(day + 'T00:00:00Z');
 const addDays = (day, n) => toDay(dayMs(day) + n * DAY_MS);
+// Прокатний тиждень: четвер — середа
+const rentalStart = (day) => addDays(day, -((new Date(dayMs(day)).getUTCDay() - 4 + 7) % 7));
 function enumerateDays(from, to) {
     const out = [];
     for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
@@ -57,7 +59,7 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
     const blank = () => ({ sold: 0, sessions: 0, seats: 0, soldSeated: 0 });
     const byDay = new Map(days.map(d => [d, blank()]));
     const byDayCinema = new Map(ids.map(id => [id, new Map(days.map(d => [d, blank()]))]));
-    const movies = new Map(), cin = new Map(), fmt = new Map();
+    const movies = new Map(), cin = new Map(), fmt = new Map(), halls = new Map();
     const hours = Array.from({ length: 24 }, blank);
     const capOf = store.hallCapacity();
     // Заповненість = продано / усі місця, але лише по сеансах, де місткість відома
@@ -81,6 +83,7 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
         add(movies, cleanTitle(r.movie));
         add(cin, r.cinema);
         add(fmt, formatOf(r));
+        if (ids.length === 1) add(halls, r.hall || 'Невідомо');
         addTo(hours[kyivHour(r.start_ms)], r, cap);
         addTo(total, r, cap);
         if (movie) {
@@ -130,9 +133,43 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
         cinemasBreakdown: list(cin, (k) => ({ id: k, name: nameOf[k] || k })),
         formats: FORMATS.map(f => ({ key: f.key, label: f.label, sold: fmt.get(f.key)?.sold || 0, sessions: fmt.get(f.key)?.sessions || 0, share: share(fmt.get(f.key)?.sold || 0), fill: fmt.has(f.key) ? fillOf(fmt.get(f.key)) : null }))
             .filter(f => f.sessions > 0).sort((a, b) => b.sold - a.sold),
+        // зали — лише для одного кінотеатру (у різних кінотеатрах назви залів повторюються)
+        halls: ids.length === 1 ? list(halls, (k) => ({ hall: k, seats: capOf.get(ids[0] + '|' + k) || null })) : null,
         hours: hours.map((v, h) => ({ hour: h, sold: v.sold, sessions: v.sessions, fill: fillOf(v) })),
         coverage: { firstDay: cov.firstDay, lastDay: cov.lastDay, includesToday: to >= today }
     };
 }
 
-module.exports = { buildStats, cleanTitle, isOriginal, formatOf, FORMATS, FORMAT_KEYS, addDays, enumerateDays, toDay };
+// Рекорди за весь час, що є в базі (не залежать від вибраного періоду, але враховують кінотеатри й фільтри)
+function buildRecords({ store, cinemas, ids, movie = '', format = '', ov = false, nowMs = Date.now() }) {
+    const nameOf = Object.fromEntries(cinemas.map(c => [c.id, c.name]));
+    const first = store.coverage().firstDay;
+    const today = toDay(nowMs);
+    const rows = first ? store.statsRows(first, today, ids).filter(makeFilter({ movie, format, ov })) : [];
+    const days = new Map(), weeks = new Map(), films = new Map(), cinDays = new Map();
+    const add = (m, key, r, extra) => {
+        let o = m.get(key);
+        if (!o) m.set(key, o = { ...extra, sold: 0, sessions: 0 });
+        o.sold += r.sold; o.sessions += 1;
+    };
+    for (const r of rows) {
+        const week = rentalStart(r.day), film = cleanTitle(r.movie);
+        add(days, r.day, r, { day: r.day });
+        add(weeks, week, r, { from: week, to: addDays(week, 6) });
+        add(films, film, r, { movie: film });
+        add(cinDays, r.cinema + '|' + r.day, r, { cinema: r.cinema, name: nameOf[r.cinema] || r.cinema, day: r.day });
+    }
+    const best = (m) => {
+        let top = null;
+        for (const o of m.values()) if (o.sold > 0 && (!top || o.sold > top.sold)) top = o;
+        return top;
+    };
+    return {
+        day: best(days),
+        cinemaDay: ids.length > 1 ? best(cinDays) : null,      // для одного кінотеатру збігався б із найкращим днем
+        week: best(weeks),
+        movie: movie ? null : best(films)
+    };
+}
+
+module.exports = { buildStats, buildRecords, rentalStart, cleanTitle, isOriginal, formatOf, FORMATS, FORMAT_KEYS, addDays, enumerateDays, toDay };

@@ -148,11 +148,30 @@
 
         .empty { padding: 36px 8px; text-align: center; color: var(--text-muted); }
         .empty b { display: block; margin-bottom: 4px; color: var(--text); font-size: 1.05rem; }
+        /* Рекорди */
+        .card.rec { padding: 0; overflow: hidden; }
+        .rec-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 20px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+        .rec-head b { flex: 1; }
+        .rec-head svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--text-muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; }
+        .rec-head .cup { width: 22px; height: 22px; stroke: #d39e00; stroke-width: 1.9; }
+        .rec-head[aria-expanded="true"] .chev { transform: rotate(180deg); }
+        .rec-list { padding: 0 20px 8px; }
+        .rec-row { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--track); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+        @media (hover: hover) { .rec-row:hover .rec-l b { color: var(--primary); } }
+        .rec-row small { display: block; font-size: 0.8rem; color: var(--text-muted); }
+        .rec-l { min-width: 0; overflow-wrap: anywhere; }
+        .rec-l b { font-size: 0.95rem; font-weight: 600; }
+        .rec-r { flex: none; text-align: right; }
+        .rec-r b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+        .rec-note { margin: 0; padding: 12px 0; border-top: 1px solid var(--track); font-size: 0.9rem; color: var(--text-muted); }
         .foot { margin: 4px 2px 24px; font-size: 0.8rem; color: var(--text-faint); }
 
         @media (max-width: 600px) {
             body { padding: 14px; }
             .card { padding: 18px 16px; margin-bottom: 14px; }
+            .card.rec { padding: 0; }
+            .rec-head { padding: 14px 16px; }
+            .rec-list { padding: 0 16px 6px; }
             .topbar h1 { font-size: 1.35rem; }
             .chip { padding: 6px 12px; font-size: 0.86rem; }
             .kpis { grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
@@ -239,6 +258,15 @@
         </div>
 
         <div class="empty card" id="emptyCard" hidden></div>
+
+        <div class="card rec" id="recCard" hidden>
+            <button class="rec-head" id="recBtn" aria-expanded="false" aria-controls="recList">
+                <svg class="cup" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H4v1a3 3 0 0 0 3 3M17 5h3v1a3 3 0 0 1-3 3M12 14v4M8.5 20h7M10 18h4"/></svg>
+                <b>Рекорди</b>
+                <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="rec-list" id="recList" hidden></div>
+        </div>
         <p class="foot" id="foot"></p>
     </div>
 </div>
@@ -427,6 +455,7 @@
         const seq = ++reqSeq;
         writeUrl();
         renderMore();
+        loadRecords();
         if (state.selected.size === 0) {   // жодного кінотеатру — запит не робимо
             $('root').classList.remove('loading');
             return showEmpty('Кінотеатр не вибрано', 'Позначте хоча б один кінотеатр у списку вище.');
@@ -478,7 +507,7 @@
 
     function footText(d) {
         const c = d.coverage, parts = [];
-        if (c.firstDay) parts.push(`Дані збираються з ${ddmm(c.firstDay)}, зберігаються 90 днів.`);
+        if (c.firstDay) parts.push(`Дані збираються з ${ddmm(c.firstDay)}.`);
         if (c.firstDay && d.from < c.firstDay) parts.push(`До ${ddmm(c.firstDay)} даних немає.`);
         if (c.includesToday) parts.push('Сьогоднішній день ще триває.');
         return parts.join(' ');
@@ -656,7 +685,9 @@
         const t = [];
         if (d.cinemas.length > 1) t.push(['cinemas', 'Кінотеатри']);   // при кількох кінотеатрах вони першими
         // коли вибрано один фільм, замість списку фільмів показуємо його сеанси
-        t.push(d.sessionList ? ['sessions', 'Сеанси'] : ['movies', 'Фільми'], ['formats', 'Формати']);
+        t.push(d.sessionList ? ['sessions', 'Сеанси'] : ['movies', 'Фільми']);
+        if (d.halls) t.push(['halls', 'Зали']);                         // лише для одного кінотеатру
+        t.push(['formats', 'Формати']);
         if (d.days.length > 1) t.push(['hours', 'Години']);
         return t;
     }
@@ -679,6 +710,8 @@
             clickable = !state.movie;
         } else if (state.tab === 'cinemas') {
             rows = d.cinemasBreakdown.map(c => ({ key: c.id, label: c.name, sold: c.sold, sessions: c.sessions, fill: c.fill, color: colorOf(c.id) }));
+        } else if (state.tab === 'halls') {
+            rows = d.halls.map(h => ({ key: h.hall, label: h.hall, note: h.seats ? `${fmt(h.seats)} ${plural(h.seats, 'місце', 'місця', 'місць')}` : '', sold: h.sold, sessions: h.sessions, fill: h.fill }));
         } else if (state.tab === 'formats') {
             rows = d.formats.map(f => ({ key: f.key, label: f.label, sold: f.sold, sessions: f.sessions, fill: f.fill }));
         } else {
@@ -698,7 +731,7 @@
                 <div class="bar-track"><div class="bar-fill" style="width:${Math.max(1.5, r.fill != null ? r.fill : r.sold / max * 100)}%;${r.color ? `background:${r.color}` : ''}"></div></div>
             </div>` : `
             <div class="bar-row${clickable ? ' clickable' : ''}" data-i="${i}" ${clickable ? 'title="Показати лише цей фільм"' : (r.hint ? `title="${esc(r.hint)}"` : '')}>
-                <div class="bar-top"><span class="bar-label">${esc(r.label)}</span><span class="bar-val"><b>${fmt(r.sold)}</b><i>${fmt(r.sessions)} ${plural(r.sessions, 'сеанс', 'сеанси', 'сеансів')}</i>${r.fill != null ? `<em title="Заповненість залів">${fmt(r.fill)}%</em>` : ''}</span></div>
+                <div class="bar-top"><span class="bar-label${r.note !== undefined ? ' two' : ''}">${esc(r.label)}${r.note ? `<small class="bar-sub">${esc(r.note)}</small>` : ''}</span><span class="bar-val"><b>${fmt(r.sold)}</b><i>${fmt(r.sessions)} ${plural(r.sessions, 'сеанс', 'сеанси', 'сеансів')}</i>${r.fill != null ? `<em title="Заповненість залів">${fmt(r.fill)}%</em>` : ''}</span></div>
                 <div class="bar-track"><div class="bar-fill" style="width:${Math.max(1.5, r.sold / max * 100)}%;${r.color ? `background:${r.color}` : ''}"></div></div>
             </div>`).join('');
         $('bars')._rows = shown;
@@ -708,6 +741,48 @@
             more.hidden = false;
             more.textContent = state.showAllMovies ? 'Згорнути' : `Показати ще ${rows.length - LIM}`;
         } else more.hidden = true;
+    }
+
+    /* ---------- рекорди (не залежать від періоду; запит — лише коли блок розгорнуто) ---------- */
+    let recKey = '', recSeq = 0;
+    async function loadRecords() {
+        const none = state.selected.size === 0;
+        $('recCard').hidden = none;
+        if (none || $('recList').hidden) return;
+        const q = new URLSearchParams({ cinemas: [...state.selected].join(',') });
+        if (state.movie) q.set('movie', state.movie);
+        if (state.format) q.set('format', state.format);
+        if (state.ov) q.set('ov', '1');
+        const key = q.toString();
+        if (key === recKey) return;                     // змінився лише період — рекорди ті самі
+        const seq = ++recSeq;
+        try {
+            const r = await fetch('/api/records?' + q);
+            const d = await r.json();
+            if (d.error) throw new Error(d.error);
+            if (seq !== recSeq) return;
+            recKey = key;
+            renderRecords(d);
+        } catch (e) {
+            if (seq !== recSeq) return;
+            recKey = '';
+            $('recList').innerHTML = '<p class="rec-note">Не вдалося завантажити рекорди</p>';
+        }
+    }
+
+    function renderRecords(d) {
+        const date = (day, o) => new Date(day + 'T00:00:00Z').toLocaleDateString('uk-UA', { timeZone: 'UTC', day: 'numeric', month: 'long', ...o });
+        const week = (w) => (w.from.slice(0, 7) === w.to.slice(0, 7) ? String(Number(w.from.slice(8))) : date(w.from)) + ' – ' + date(w.to);
+        const rows = [];
+        if (d.day) rows.push({ cap: d.cinemaDay ? 'Найкращий день разом' : 'Найкращий день', main: date(d.day.day, { weekday: 'long' }), v: d.day, go: `data-day="${d.day.day}"` });
+        if (d.cinemaDay) rows.push({ cap: 'Найбільше людей за день', main: d.cinemaDay.name, sub: date(d.cinemaDay.day, { weekday: 'long' }), v: d.cinemaDay, go: `data-day="${d.cinemaDay.day}"` });
+        if (d.week) rows.push({ cap: 'Найкращий прокатний тиждень', main: week(d.week), v: d.week, go: `data-week="${d.week.from}"` });
+        if (d.movie) rows.push({ cap: 'Найуспішніший фільм', main: d.movie.movie, v: d.movie, go: `data-movie="${esc(d.movie.movie)}"` });
+        $('recList').innerHTML = rows.map(r => `
+            <button class="rec-row" ${r.go}>
+                <span class="rec-l"><small>${r.cap}</small><b>${esc(r.main)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>
+                <span class="rec-r"><b>${fmt(r.v.sold)}</b><small>${fmt(r.v.sessions)} ${plural(r.v.sessions, 'сеанс', 'сеанси', 'сеансів')}</small></span>
+            </button>`).join('') || '<p class="rec-note">Ще немає даних</p>';
     }
 
     /* ---------- події ---------- */
@@ -775,6 +850,23 @@
         $('tabs').addEventListener('click', (e) => {
             if (!e.target.dataset.tab) return;
             state.tab = e.target.dataset.tab; state.tabChosen = true; renderBreakdown(state.data);
+        });
+        $('recBtn').addEventListener('click', () => {
+            const open = $('recList').hidden;
+            $('recList').hidden = !open;
+            $('recBtn').setAttribute('aria-expanded', String(open));
+            recKey = '';                                        // при відкритті — завжди свіжі дані
+            loadRecords();
+        });
+        $('recList').addEventListener('click', (e) => {          // тап по рекорду відкриває статистику за цей день / тиждень / фільм
+            const b = e.target.closest('.rec-row'); if (!b) return;
+            const { day, week, movie } = b.dataset;
+            state.shifted = false;
+            if (day) { state.period = 'custom'; state.from = state.to = day; }
+            else if (week) { state.period = 'week'; state.weekStart = week; applyPeriod(); }
+            else state.movie = movie;
+            renderChips(); load();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         });
         $('showMore').addEventListener('click', () => { state.showAllMovies = !state.showAllMovies; renderBreakdown(state.data); });
         $('bars').addEventListener('click', (e) => {
