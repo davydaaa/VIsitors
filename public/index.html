@@ -541,9 +541,20 @@
         }
     }
 
+    // «Кіно-день»: день сеансу рахується за UTC, тож о 00:00–02:00 за Києвом (улітку до 03:00) ще триває попередній день.
+    const todayKey = () => new Date().toISOString().slice(0, 10);
+
+    // Хвилини від київської півночі цього кіно-дня: о 00:20 це 1460, а не 20
+    function nowMinutes() {
+        const now = new Date();
+        const [h, m] = now.toLocaleTimeString('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' }).split(':').map(Number);
+        const afterMidnight = now.toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' }) > todayKey();
+        return h * 60 + m + (afterMidnight ? 24 * 60 : 0);
+    }
+
     function calculateTimes(session) {
         const [sh, sm] = session.displayTime.split(':').map(Number);
-        const startMinutes = sh * 60 + sm;
+        const startMinutes = sh * 60 + sm + (sh < 5 ? 24 * 60 : 0);   // сеанс після опівночі — кінець цього ж кіно-дня
         const endMinutes = startMinutes + session.duration;
         
         const displayEndMins = endMinutes % (24 * 60);
@@ -554,7 +565,8 @@
         return { startMinutes, endMinutes, endTimeStr };
     }
 
-    document.getElementById('datePicker').valueAsDate = new Date();
+    document.getElementById('datePicker').value = todayKey();
+    let lastToday = todayKey();
 
     // Старий кеш сеансів у браузері більше не потрібен (дані зберігаються на сервері) — прибираємо
     try {
@@ -656,8 +668,7 @@
     }
 
     // Минулий день: режим «Від поточного часу» не має сенсу — завжди показуємо весь день, а перемикач ховаємо.
-    // «Сьогодні» тут — UTC-дата, бо так само рахується день сеансу (і так виставляється дата за замовчуванням).
-    const isPastDate = (d) => !!d && d < new Date().toISOString().slice(0, 10);
+    const isPastDate = (d) => !!d && d < todayKey();
 
     function updateTimeModeVisibility() {
         const box = document.getElementById('timeModeBox');
@@ -759,11 +770,9 @@
                     data.grouped[extra.hall].push(newSession);
                 });
 
-                const sortByTime = (a, b) => {
-                    const tA = a.time.split(':').map(Number);
-                    const tB = b.time.split(':').map(Number);
-                    return (tA[0] * 60 + tA[1]) - (tB[0] * 60 + tB[1]);
-                };
+                // сеанси після опівночі (00:00–04:59) — наприкінці кіно-дня
+                const mins = (t) => { const [h, m] = t.split(':').map(Number); return (h < 5 ? h + 24 : h) * 60 + m; };
+                const sortByTime = (a, b) => mins(a.time) - mins(b.time);
                 
                 data.chronological.sort(sortByTime);
                 for (let hall in data.grouped) {
@@ -824,9 +833,14 @@
     }
 
     setInterval(() => {
-        const date = document.getElementById('datePicker').value;
-        const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' });
-        if (date === todayStr) {
+        const picker = document.getElementById('datePicker');
+        const today = todayKey();
+        if (today !== lastToday) {                      // настав новий день: вкладка, залишена на «сьогодні», переходить на нього
+            const wasToday = picker.value === lastToday;
+            lastToday = today;
+            if (wasToday) { picker.value = today; fetchData(); return; }
+        }
+        if (picker.value === today) {
             fetchData(true);
         }
     }, 60 * 1000);
@@ -872,14 +886,9 @@
         updateTimeModeVisibility();
         const hideEmptyChrono = document.getElementById('hideEmptyChrono').checked;
 
-        const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' });
-        const isToday = (selectedDate === todayStr);
+        const isToday = (selectedDate === todayKey());
 
-        let actualCurrentMinutes = 0;
-        if (isToday) {
-            const realNow = new Date();
-            actualCurrentMinutes = realNow.getHours() * 60 + realNow.getMinutes();
-        }
+        const actualCurrentMinutes = isToday ? nowMinutes() : 0;
 
         let filteredTotalSold = 0;
         let filteredTotalBooked = 0; 
