@@ -156,8 +156,9 @@
         .rec-head .cup { width: 22px; height: 22px; stroke: #d39e00; stroke-width: 1.9; }
         .rec-head[aria-expanded="true"] .chev { transform: rotate(180deg); }
         .rec-list { padding: 0 20px 8px; }
-        .rec-row { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--track); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-        @media (hover: hover) { .rec-row:hover .rec-l b { color: var(--primary); } }
+        .rec-row { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--track); background: none; font: inherit; color: inherit; text-align: left; }
+        button.rec-row { cursor: pointer; }
+        @media (hover: hover) { button.rec-row:hover .rec-l b { color: var(--primary); } }
         .rec-row small { display: block; font-size: 0.8rem; color: var(--text-muted); }
         .rec-l { min-width: 0; overflow-wrap: anywhere; }
         .rec-l b { font-size: 0.95rem; font-weight: 600; }
@@ -749,8 +750,7 @@
         const none = state.selected.size === 0;
         $('recCard').hidden = none;
         if (none || $('recList').hidden) return;
-        const q = new URLSearchParams({ cinemas: [...state.selected].join(',') });
-        if (state.movie) q.set('movie', state.movie);
+        const q = new URLSearchParams({ cinemas: [...state.selected].join(',') });   // фільтр за фільмом на рекорди не впливає
         if (state.format) q.set('format', state.format);
         if (state.ov) q.set('ov', '1');
         const key = q.toString();
@@ -777,12 +777,12 @@
         if (d.day) rows.push({ cap: d.cinemaDay ? 'Найкращий день разом' : 'Найкращий день', main: date(d.day.day, { weekday: 'long' }), v: d.day, go: `data-day="${d.day.day}"` });
         if (d.cinemaDay) rows.push({ cap: 'Найбільше людей за день', main: d.cinemaDay.name, sub: date(d.cinemaDay.day, { weekday: 'long' }), v: d.cinemaDay, go: `data-day="${d.cinemaDay.day}"` });
         if (d.week) rows.push({ cap: 'Найкращий прокатний тиждень', main: week(d.week), v: d.week, go: `data-week="${d.week.from}"` });
-        if (d.movie) rows.push({ cap: 'Найуспішніший фільм', main: d.movie.movie, v: d.movie, go: `data-movie="${esc(d.movie.movie)}"` });
+        if (d.movie) rows.push({ cap: 'Найуспішніший фільм', main: d.movie.movie, v: d.movie });
         $('recList').innerHTML = rows.map(r => `
-            <button class="rec-row" ${r.go}>
+            <${r.go ? `button ${r.go}` : 'div'} class="rec-row">
                 <span class="rec-l"><small>${r.cap}</small><b>${esc(r.main)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>
                 <span class="rec-r"><b>${fmt(r.v.sold)}</b><small>${fmt(r.v.sessions)} ${plural(r.v.sessions, 'сеанс', 'сеанси', 'сеансів')}</small></span>
-            </button>`).join('') || '<p class="rec-note">Ще немає даних</p>';
+            </${r.go ? 'button' : 'div'}>`).join('') || '<p class="rec-note">Ще немає даних</p>';
     }
 
     /* ---------- події ---------- */
@@ -858,13 +858,13 @@
             recKey = '';                                        // при відкритті — завжди свіжі дані
             loadRecords();
         });
-        $('recList').addEventListener('click', (e) => {          // тап по рекорду відкриває статистику за цей день / тиждень / фільм
-            const b = e.target.closest('.rec-row'); if (!b) return;
-            const { day, week, movie } = b.dataset;
+        $('recList').addEventListener('click', (e) => {          // тап по дню або тижню відкриває статистику за нього
+            const b = e.target.closest('button.rec-row'); if (!b) return;
+            const { day, week } = b.dataset;
             state.shifted = false;
+            state.movie = '';                                   // рекорд рахується за всіма фільмами — щоб цифри збіглися
             if (day) { state.period = 'custom'; state.from = state.to = day; }
-            else if (week) { state.period = 'week'; state.weekStart = week; applyPeriod(); }
-            else state.movie = movie;
+            else { state.period = 'week'; state.weekStart = week; applyPeriod(); }
             renderChips(); load();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         });

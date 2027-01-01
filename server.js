@@ -210,7 +210,7 @@ app.get('/api/stats', (req, res) => {
     }
 });
 
-// Рекорди: ?cinemas=13,5&movie=Назва&format=imax&ov=1 (запитується, лише коли блок «Рекорди» розгорнуто)
+// Рекорди: ?cinemas=13,5&format=imax&ov=1 (запитується, лише коли блок «Рекорди» розгорнуто)
 app.get('/api/records', (req, res) => {
     try {
         res.json(buildRecords({ store, cinemas: ACTIVE_CINEMAS, ...statsFilters(req.query) }));

@@ -162,9 +162,7 @@ test('рекорди: день, кінотеатр за день, прокатн
     assert.equal(one.cinemaDay, null);
     assert.deepEqual([one.day.day, one.day.sold], ['2026-12-16', 120]);
 
-    const film = rec({ movie: 'Б' });
-    assert.equal(film.movie, null);
-    assert.equal(film.day.sold, 190);
+    assert.deepEqual(rec({ movie: 'Б' }), all);                                                      // фільтр за фільмом не впливає
 
     assert.deepEqual(buildRecords({ store: createStore(':memory:'), cinemas, ids: ['5'], nowMs: NOW }), { day: null, cinemaDay: null, week: null, movie: null });
 });

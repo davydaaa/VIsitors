@@ -140,12 +140,12 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
     };
 }
 
-// Рекорди за весь час, що є в базі (не залежать від вибраного періоду, але враховують кінотеатри й фільтри)
-function buildRecords({ store, cinemas, ids, movie = '', format = '', ov = false, nowMs = Date.now() }) {
+// Рекорди за весь час, що є в базі: не залежать від періоду й фільтра за фільмом, враховують кінотеатри, формат і мову
+function buildRecords({ store, cinemas, ids, format = '', ov = false, nowMs = Date.now() }) {
     const nameOf = Object.fromEntries(cinemas.map(c => [c.id, c.name]));
     const first = store.coverage().firstDay;
     const today = toDay(nowMs);
-    const rows = first ? store.statsRows(first, today, ids).filter(makeFilter({ movie, format, ov })) : [];
+    const rows = first ? store.statsRows(first, today, ids).filter(makeFilter({ format, ov })) : [];
     const days = new Map(), weeks = new Map(), films = new Map(), cinDays = new Map();
     const add = (m, key, r, extra) => {
         let o = m.get(key);
@@ -168,7 +168,7 @@ function buildRecords({ store, cinemas, ids, movie = '', format = '', ov = false
         day: best(days),
         cinemaDay: ids.length > 1 ? best(cinDays) : null,      // для одного кінотеатру збігався б із найкращим днем
         week: best(weeks),
-        movie: movie ? null : best(films)
+        movie: best(films)
     };
 }
 
