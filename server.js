@@ -3,7 +3,7 @@ const cors = require('cors');
 const path = require('path');
 const { createStore } = require('./db');
 const { createCollector } = require('./collector');
-const { buildStats, buildRecords, FORMAT_KEYS, addDays, toDay } = require('./stats');
+const { buildStats, FORMAT_KEYS, addDays, toDay } = require('./stats');
 
 const app = express();
 app.use(cors());
@@ -177,7 +177,7 @@ async function ticketsHandler(req, res, params) {
 app.post('/api/tickets', (req, res) => ticketsHandler(req, res, req.body || {}));
 app.get('/api/tickets', (req, res) => ticketsHandler(req, res, req.query));
 
-// Спільні фільтри статистики й рекордів: кінотеатри, фільм, формат, мова оригіналу
+// Фільтри статистики: кінотеатри, фільм, формат, мова оригіналу
 function statsFilters(q) {
     const wanted = String(q.cinemas || '').split(',').map(x => x.trim()).filter(Boolean);
     let ids = [...new Set(wanted)].filter(id => CINEMA_BY_ID[id]);
@@ -207,16 +207,6 @@ app.get('/api/stats', (req, res) => {
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: "Помилка при розрахунку статистики" });
-    }
-});
-
-// Рекорди: ?cinemas=13,5&format=imax&ov=1 (запитується, лише коли блок «Рекорди» розгорнуто)
-app.get('/api/records', (req, res) => {
-    try {
-        res.json(buildRecords({ store, cinemas: ACTIVE_CINEMAS, ...statsFilters(req.query) }));
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: "Помилка при розрахунку рекордів" });
     }
 });
 

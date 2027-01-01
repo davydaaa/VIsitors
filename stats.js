@@ -32,8 +32,6 @@ const DAY_MS = 86400000;
 const toDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const dayMs = (day) => Date.parse(day + 'T00:00:00Z');
 const addDays = (day, n) => toDay(dayMs(day) + n * DAY_MS);
-// Прокатний тиждень: четвер — середа
-const rentalStart = (day) => addDays(day, -((new Date(dayMs(day)).getUTCDay() - 4 + 7) % 7));
 function enumerateDays(from, to) {
     const out = [];
     for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
@@ -140,36 +138,4 @@ function buildStats({ store, cinemas, from, to, ids, movie = '', format = '', ov
     };
 }
 
-// Рекорди за весь час, що є в базі: не залежать від періоду й фільтра за фільмом, враховують кінотеатри, формат і мову
-function buildRecords({ store, cinemas, ids, format = '', ov = false, nowMs = Date.now() }) {
-    const nameOf = Object.fromEntries(cinemas.map(c => [c.id, c.name]));
-    const first = store.coverage().firstDay;
-    const today = toDay(nowMs);
-    const rows = first ? store.statsRows(first, today, ids).filter(makeFilter({ format, ov })) : [];
-    const days = new Map(), weeks = new Map(), films = new Map(), cinDays = new Map();
-    const add = (m, key, r, extra) => {
-        let o = m.get(key);
-        if (!o) m.set(key, o = { ...extra, sold: 0, sessions: 0 });
-        o.sold += r.sold; o.sessions += 1;
-    };
-    for (const r of rows) {
-        const week = rentalStart(r.day), film = cleanTitle(r.movie);
-        add(days, r.day, r, { day: r.day });
-        add(weeks, week, r, { from: week, to: addDays(week, 6) });
-        add(films, film, r, { movie: film });
-        add(cinDays, r.cinema + '|' + r.day, r, { cinema: r.cinema, name: nameOf[r.cinema] || r.cinema, day: r.day });
-    }
-    const best = (m) => {
-        let top = null;
-        for (const o of m.values()) if (o.sold > 0 && (!top || o.sold > top.sold)) top = o;
-        return top;
-    };
-    return {
-        day: best(days),
-        cinemaDay: ids.length > 1 ? best(cinDays) : null,      // для одного кінотеатру збігався б із найкращим днем
-        week: best(weeks),
-        movie: best(films)
-    };
-}
-
-module.exports = { buildStats, buildRecords, rentalStart, cleanTitle, isOriginal, formatOf, FORMATS, FORMAT_KEYS, addDays, enumerateDays, toDay };
+module.exports = { buildStats, cleanTitle, isOriginal, formatOf, FORMATS, FORMAT_KEYS, addDays, enumerateDays, toDay };

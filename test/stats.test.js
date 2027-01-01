@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createStore } = require('../db');
-const { buildStats, buildRecords, cleanTitle, formatOf, addDays } = require('../stats');
+const { buildStats, cleanTitle, formatOf, addDays } = require('../stats');
 
 const NOW = Date.parse('2026-12-26T12:00:00Z');
 const cinemas = [{ id: '13', city: 'Львів', name: 'Leoland' }, { id: '5', city: 'Львів', name: 'Forum' }];
@@ -141,28 +141,4 @@ test('зали: лише для одного кінотеатру, з містк
     assert.equal(run(store, o).halls, null);
     const halls = run(store, { ...o, ids: ['5'] }).halls;
     assert.deepEqual(halls.map(h => [h.hall, h.seats, h.sold, h.sessions, h.fill]), [['4DX', 90, 90, 1, 100], ['Зал 1', 100, 80, 2, 40]]);
-});
-
-test('рекорди: день, кінотеатр за день, прокатний тиждень, фільм; майбутні дні не враховуються', () => {
-    const store = seed([
-        { cinema: '5', movie: 'А', start: '2026-12-16T10:00:00Z', sold: 120 },                       // ср — попередній прокатний тиждень
-        { cinema: '5', movie: 'Б', start: '2026-12-17T10:00:00Z', sold: 100 },                       // чт — новий тиждень
-        { cinema: '13', movie: 'Б', start: '2026-12-17T10:00:00Z', sold: 90 },
-        { cinema: '13', movie: 'А (мовою оригіналу)', start: '2026-12-23T10:00:00Z', sold: 80 },     // ср — той самий тиждень
-        { cinema: '5', movie: 'В', start: '2026-12-27T10:00:00Z', sold: 999 }                        // завтра
-    ]);
-    const rec = (o) => buildRecords({ store, cinemas, ids: ['13', '5'], nowMs: NOW, ...o });
-    const all = rec();
-    assert.deepEqual([all.day.day, all.day.sold, all.day.sessions], ['2026-12-17', 190, 2]);
-    assert.deepEqual([all.cinemaDay.name, all.cinemaDay.day, all.cinemaDay.sold], ['Forum', '2026-12-16', 120]);
-    assert.deepEqual([all.week.from, all.week.to, all.week.sold], ['2026-12-17', '2026-12-23', 270]);
-    assert.deepEqual([all.movie.movie, all.movie.sold], ['А', 200]);                                 // разом з версією мовою оригіналу
-
-    const one = rec({ ids: ['5'] });
-    assert.equal(one.cinemaDay, null);
-    assert.deepEqual([one.day.day, one.day.sold], ['2026-12-16', 120]);
-
-    assert.deepEqual(rec({ movie: 'Б' }), all);                                                      // фільтр за фільмом не впливає
-
-    assert.deepEqual(buildRecords({ store: createStore(':memory:'), cinemas, ids: ['5'], nowMs: NOW }), { day: null, cinemaDay: null, week: null, movie: null });
 });
