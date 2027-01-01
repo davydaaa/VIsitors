@@ -775,7 +775,7 @@
         const week = (w) => (w.from.slice(0, 7) === w.to.slice(0, 7) ? String(Number(w.from.slice(8))) : date(w.from)) + ' – ' + date(w.to);
         const rows = [];
         if (d.day) rows.push({ cap: d.cinemaDay ? 'Найкращий день разом' : 'Найкращий день', main: date(d.day.day, { weekday: 'long' }), v: d.day, go: `data-day="${d.day.day}"` });
-        if (d.cinemaDay) rows.push({ cap: 'Найбільше людей за день', main: d.cinemaDay.name, sub: date(d.cinemaDay.day, { weekday: 'long' }), v: d.cinemaDay, go: `data-day="${d.cinemaDay.day}"` });
+        if (d.cinemaDay) rows.push({ cap: 'Найбільше людей за день', main: d.cinemaDay.name, sub: date(d.cinemaDay.day, { weekday: 'long' }), v: d.cinemaDay, go: `data-day="${d.cinemaDay.day}" data-cinema="${esc(d.cinemaDay.cinema)}"` });
         if (d.week) rows.push({ cap: 'Найкращий прокатний тиждень', main: week(d.week), v: d.week, go: `data-week="${d.week.from}"` });
         if (d.movie) rows.push({ cap: 'Найуспішніший фільм', main: d.movie.movie, v: d.movie });
         $('recList').innerHTML = rows.map(r => `
@@ -860,7 +860,8 @@
         });
         $('recList').addEventListener('click', (e) => {          // тап по дню або тижню відкриває статистику за нього
             const b = e.target.closest('button.rec-row'); if (!b) return;
-            const { day, week } = b.dataset;
+            const { day, week, cinema } = b.dataset;
+            if (cinema) { state.selected = new Set([cinema]); renderCinemaPanel(); }   // рекорд одного кінотеатру — показуємо лише його
             state.shifted = false;
             state.movie = '';                                   // рекорд рахується за всіма фільмами — щоб цифри збіглися
             if (day) { state.period = 'custom'; state.from = state.to = day; }
