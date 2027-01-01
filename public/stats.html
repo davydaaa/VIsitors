@@ -63,7 +63,7 @@
         .city-head { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); margin-top: 4px; }
         .cin { font-size: 0.97rem; padding-left: 28px; }
         .cin:hover, .city-head:hover { background: #f1f4f8; }
-        .panel input[type="checkbox"], .more input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+        .panel input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--primary); cursor: pointer; }
 
         .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
         .chip {
@@ -90,17 +90,24 @@
         .segs { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 
         .range { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-        .range input, .more select {
+        .range input {
             flex: 1; min-width: 0; padding: 9px 12px; font: inherit; font-size: 16px; color: var(--text);
             background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
         }
         .range span { color: var(--text-faint); }
 
-        .more-toggle { margin-top: 14px; display: inline-flex; align-items: center; gap: 4px; }
-        .more { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; }
-        .more select { flex: none; min-width: 170px; }
-        .more label.check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.95rem; cursor: pointer; }
-        .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .more-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 32px; margin-top: 12px; }
+        .more-toggle { display: inline-flex; align-items: center; gap: 5px; }
+        .more-toggle svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; }
+        .more-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+        .more { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
+        .more button {
+            padding: 5px 11px; font: inherit; font-size: 0.84rem; color: #495057; white-space: nowrap; cursor: pointer;
+            background: var(--surface); border: 1px solid var(--border); border-radius: 999px; transition: border-color 0.15s, background 0.15s;
+        }
+        .more button:hover { border-color: #b8c2cf; }
+        .more button.on { background: #eef4ff; border-color: var(--primary); color: #0a4fb8; font-weight: 600; }
+        .tags { display: contents; }
         .tag {
             display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px 5px 12px; font-size: 0.85rem;
             color: #1d4ed8; background: #e7f0ff; border: 1px solid #bcd3ff; border-radius: 999px;
@@ -166,7 +173,6 @@
             .segs .seg button { flex: 1; padding: 7px 8px; }
             .chart-wrap { height: 215px; }
             .chart-wrap.tall { height: 320px; }
-            .more select { flex: 1; }
             .range { flex-wrap: wrap; }
         }
     </style>
@@ -201,14 +207,11 @@
             <input type="date" id="toDate" aria-label="До">
         </div>
 
-        <button class="link-btn more-toggle" id="moreBtn" aria-expanded="false">Ще фільтри</button>
-        <div class="more" id="morePanel" hidden>
-            <select id="formatSel" aria-label="Формат">
-                <option value="">Усі формати</option>
-            </select>
-            <label class="check"><input type="checkbox" id="ovChk"> Лише мовою оригіналу</label>
+        <div class="more-row">
+            <button class="link-btn more-toggle" id="moreBtn" aria-expanded="false" aria-controls="morePanel">Ще фільтри<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+            <div class="tags" id="activeTags" hidden></div>
         </div>
-        <div class="tags" id="activeTags" hidden></div>
+        <div class="more" id="morePanel" hidden></div>
     </div>
 
     <div id="content">
@@ -251,7 +254,8 @@
     const fmt = (n) => nf.format(Math.round(n * 10) / 10);
     const PALETTE = ['#0d6efd', '#20c997', '#fd7e14', '#6f42c1', '#d63384', '#198754', '#0dcaf0', '#e0a800', '#6c757d', '#795548', '#111827', '#9acd32'];
     const PERIODS = [['today', 'Сьогодні'], ['yesterday', 'Вчора'], ['7', '7 днів'], ['30', '30 днів'], ['week', 'Прокатний тиждень'], ['custom', 'Свій']];
-    const FORMATS = [['2d', '2D'], ['3d', '3D'], ['imax', 'IMAX'], ['4dx', '4DX'], ['relux', "RE'LUX"]];
+    const FORMATS = [['relux', "RE'LUX"], ['imax', 'IMAX'], ['4dx', '4DX'], ['2d', '2D'], ['3d', '3D']];   // порядок чіпів: найуживаніші першими
+    const OV_LABEL = 'Мовою оригіналу';
 
     // «Сьогодні» — UTC-дата, так само як день сеансу в базі
     // прокатний тиждень: четвер — середа
@@ -410,11 +414,16 @@
     }
 
     function renderMore() {
-        $('formatSel').value = state.format;
-        $('ovChk').checked = state.ov;
-        const n = (state.format ? 1 : 0) + (state.ov ? 1 : 0);
-        $('moreBtn').textContent = 'Ще фільтри' + (n ? ` · ${n}` : '');
+        $('morePanel').innerHTML = [...FORMATS, ['ov', OV_LABEL]].map(([k, l]) => {
+            const on = k === 'ov' ? state.ov : state.format === k;
+            return `<button data-f="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}">${l}</button>`;
+        }).join('');
         const tags = [];
+        if ($('morePanel').hidden) {                    // коли чіпи згорнуто, вибране видно міткою
+            const f = FORMATS.find(x => x[0] === state.format);
+            if (f) tags.push(`<span class="tag">${f[1]}<button data-clear="format" aria-label="Прибрати фільтр за форматом">×</button></span>`);
+            if (state.ov) tags.push(`<span class="tag">${OV_LABEL}<button data-clear="ov" aria-label="Прибрати фільтр за мовою">×</button></span>`);
+        }
         if (state.movie) tags.push(`<span class="tag">${esc(state.movie)}<button data-clear="movie" aria-label="Прибрати фільтр за фільмом">×</button></span>`);
         $('activeTags').innerHTML = tags.join('');
         $('activeTags').hidden = tags.length === 0;
@@ -753,11 +762,19 @@
             const open = $('morePanel').hidden;
             $('morePanel').hidden = !open;
             $('moreBtn').setAttribute('aria-expanded', String(open));
+            renderMore();
         });
-        $('formatSel').addEventListener('change', (e) => { state.format = e.target.value; load(); });
-        $('ovChk').addEventListener('change', (e) => { state.ov = e.target.checked; load(); });
+        $('morePanel').addEventListener('click', (e) => {          // вибирається щось одне; повторний тап вимикає
+            const f = e.target.dataset.f; if (!f) return;
+            const wasOn = f === 'ov' ? state.ov : state.format === f;
+            state.format = !wasOn && f !== 'ov' ? f : '';
+            state.ov = !wasOn && f === 'ov';
+            load();
+        });
         $('activeTags').addEventListener('click', (e) => {
-            if (e.target.dataset.clear === 'movie') { state.movie = ''; load(); }
+            const c = e.target.dataset.clear; if (!c) return;
+            if (c === 'movie') state.movie = ''; else if (c === 'format') state.format = ''; else state.ov = false;
+            load();
         });
 
         $('chartMetric').addEventListener('click', (e) => {
@@ -801,8 +818,6 @@
         const wanted = fromUrl.filter(id => state.cinemas.some(c => c.id === id));
         (wanted.length ? wanted : state.cinemas.map(c => c.id)).forEach(id => state.selected.add(id));
 
-        FORMATS.forEach(([k, l]) => $('formatSel').insertAdjacentHTML('beforeend', `<option value="${k}">${l}</option>`));
-        if (state.format || state.ov) { $('morePanel').hidden = false; $('moreBtn').setAttribute('aria-expanded', 'true'); }
         if (state.period !== 'custom') applyPeriod();
         renderChips(); renderCinemaPanel(); bind();
         load();
